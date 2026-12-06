@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import "@fontsource/noto-sans-kr/400.css";
+import "@fontsource/noto-sans-kr/700.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/jetbrains-mono/500.css";
+import "@fontsource/jetbrains-mono/700.css";
 import "./globals.css";
+import { TopBar } from "@/components/TopBar";
 
 export const metadata: Metadata = {
   title: "GradeRoute",
@@ -11,15 +16,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko">
       <body>
-        <header style={{ borderBottom: "1px solid var(--border)", background: "white" }}>
-          <nav style={{ maxWidth: 1100, margin: "0 auto", padding: "12px 24px", display: "flex", gap: 20, alignItems: "baseline" }}>
-            <strong>GradeRoute</strong>
-            <Link href="/">1. 양식 만들기</Link>
-            <Link href="/sort">2. 스캔 분류</Link>
-            <Link href="/students">학생 명단</Link>
-          </nav>
-        </header>
+        <TopBar />
         {children}
+        <footer className="footer">학생 정보는 서버로 전송되지 않아요.</footer>
       </body>
     </html>
   );

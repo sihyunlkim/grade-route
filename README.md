@@ -55,7 +55,9 @@ npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill 
 - `lib/omr/`: alignment marks (Otsu + connected components), homography, bubble fill ratios, ID decision rules, unset thresholds.
 - `lib/roster.ts`, `lib/review.ts`: roster CSV (header-based), roster rules, per-bundle review items and the export gate.
 - `lib/roster-store.ts`, `components/RosterEditor.tsx`, `/students`: in-app student list saved in this browser's localStorage only (CSV import/export, clear button).
-- `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate + what goes in each student's PDF; builds it with pdf-lib.
+- `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate (settled bundles go, the rest are held with a reason) + what goes in each student's PDF; builds it with pdf-lib.
+- `lib/review-text.ts`: plain-Korean problem sentences for the review cards, built from the structured review data.
+- `app/globals.css`, `components/ui.tsx`, `components/TopBar.tsx`: design tokens and shared pieces from the Figma redesign (fonts via `@fontsource`).
 - `lib/google/`, `lib/deliver.ts`: Google sign-in (token model, no secret), minimal Drive client, upload into `GradeRoute/<id>_<name>/`.
 - `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.
 - `components/PacketGenerator.tsx`, `components/ScanSorter.tsx`: step 1 and 2 UI (`/`, `/sort`). All PDF work runs in the browser.

@@ -46,6 +46,11 @@ export function emptyStudent(): Student {
   return { id: "", name: "", school: "", grade: "", parentEmail: "", chatRoom: "" };
 }
 
+/** A row the user added but has not typed into yet. */
+export function isBlankStudent(s: Student): boolean {
+  return Object.values(s).every((v) => v.trim() === "");
+}
+
 /** Problems with one row, in the context of the whole list (for duplicate IDs). */
 export function studentErrors(s: Student, all: Student[]): string[] {
   const errors: string[] = [];

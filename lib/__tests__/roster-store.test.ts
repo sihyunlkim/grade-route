@@ -20,3 +20,12 @@ describe("roster storage format", () => {
     expect(deserializeRoster(raw).students[0]).toEqual({ id: "101", name: "A", school: "", grade: "", parentEmail: "", chatRoom: "" });
   });
 });
+
+describe("isBlankStudent", () => {
+  it("is true only when every field is empty", async () => {
+    const { emptyStudent, isBlankStudent } = await import("../roster");
+    expect(isBlankStudent(emptyStudent())).toBe(true);
+    expect(isBlankStudent({ ...emptyStudent(), school: " " })).toBe(true);
+    expect(isBlankStudent({ ...emptyStudent(), name: "가짜" })).toBe(false);
+  });
+});

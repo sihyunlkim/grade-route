@@ -1,116 +1,86 @@
 "use client";
 
-import { useState } from "react";
-import { ROOT_FOLDER, UploadResult, uploadStudentPdf } from "@/lib/deliver";
-import { AccessToken, googleClientId, signIn, signOut } from "@/lib/google/auth";
+import { ROOT_FOLDER, UploadResult, studentFolderName, uploadStudentPdf } from "@/lib/deliver";
 import { DriveClient } from "@/lib/google/drive";
+import { connectGoogle, currentToken } from "@/lib/google/session";
 import type { Built } from "./ScanSorter";
+import { Bubble, Status } from "./ui";
 
-type Status = { state: "waiting" } | { state: "uploading" } | { state: "done"; result: UploadResult } | { state: "error"; message: string };
+export type UploadStatus =
+  | { state: "waiting" }
+  | { state: "uploading" }
+  | { state: "done"; result: UploadResult }
+  | { state: "error"; message: string };
 
-/** Step 5: sign in with Google and put every student's PDF in their own Drive folder. */
-export function DrivePanel({ built }: { built: Built[] }) {
-  const [token, setToken] = useState<AccessToken | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<Record<string, Status>>({});
-  const [busy, setBusy] = useState(false);
-  const clientId = googleClientId();
-
-  async function onSignIn() {
-    setError(null);
+/**
+ * Step 5: put every student's PDF in their own Drive folder
+ * (GradeRoute/<id>_<name>/). Signs in first when needed.
+ */
+export async function uploadAll(
+  built: Built[],
+  onStatus: (fileName: string, s: UploadStatus) => void,
+): Promise<void> {
+  const token = currentToken() ?? (await connectGoogle());
+  const drive = new DriveClient(token.token);
+  const root = await drive.ensureFolder(ROOT_FOLDER);
+  for (const b of built) onStatus(b.fileName, { state: "waiting" });
+  for (const b of built) {
+    onStatus(b.fileName, { state: "uploading" });
     try {
-      setToken(await signIn());
+      onStatus(b.fileName, { state: "done", result: await uploadStudentPdf(drive, b.student, b.fileName, b.bytes, root.id) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      onStatus(b.fileName, { state: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
+}
 
-  async function onUpload() {
-    if (!token) return;
-    if (Date.now() > token.expiresAt - 60_000) {
-      setToken(null);
-      setError("Google sign-in expired. Sign in again.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const drive = new DriveClient(token.token);
-    try {
-      const root = await drive.ensureFolder(ROOT_FOLDER);
-      for (const b of built) {
-        setStatus((s) => ({ ...s, [b.fileName]: { state: "uploading" } }));
-        try {
-          const result = await uploadStudentPdf(drive, b.student, b.fileName, b.bytes, root.id);
-          setStatus((s) => ({ ...s, [b.fileName]: { state: "done", result } }));
-        } catch (e) {
-          setStatus((s) => ({ ...s, [b.fileName]: { state: "error", message: e instanceof Error ? e.message : String(e) } }));
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** Per-student upload list, as in the "Google Drive에 올리는 중" design state. */
+export function UploadList({ built, status }: { built: Built[]; status: Record<string, UploadStatus> }) {
   const done = built.filter((b) => status[b.fileName]?.state === "done").length;
-
+  const finished = built.every((b) => ["done", "error"].includes(status[b.fileName]?.state ?? ""));
   return (
-    <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)", display: "grid", gap: 10 }}>
-      <h3 style={{ margin: 0, fontSize: 16 }}>Google Drive에 올리기</h3>
-      <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>
-        내 Drive의 <code>{ROOT_FOLDER}/&lt;번호&gt;_&lt;이름&gt;/</code> 폴더에 올립니다. 권한은 이 앱이 만든 파일만 다루는 <code>drive.file</code>뿐입니다. 같은 이름의 파일은 새로 만들지 않고 내용만 바꿉니다.
-      </p>
-      {!clientId ? (
-        <p style={{ color: "#b00020", margin: 0 }}>.env.local에 NEXT_PUBLIC_GOOGLE_CLIENT_ID가 없습니다. 넣고 dev 서버를 다시 켜세요.</p>
-      ) : !token ? (
-        <button type="button" onClick={onSignIn} style={button}>Google로 로그인</button>
-      ) : (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button type="button" onClick={onUpload} disabled={busy} style={button}>
-            {busy ? `올리는 중… ${done}/${built.length}` : done === built.length ? "다시 올리기" : `${built.length}명 Drive에 올리기`}
-          </button>
-          <button type="button" onClick={() => { signOut(token); setToken(null); }} style={{ ...button, background: "white", color: "var(--fg)", border: "1px solid var(--border)" }}>
-            로그아웃
-          </button>
-        </div>
+    <div className="stack" style={{ gap: 8 }}>
+      <b>{finished ? "학생별 폴더에 저장했어요" : "Google Drive에 올리는 중"}</b>
+      <div className="dots" aria-label={`${done}/${built.length} 완료`}>
+        {built.map((b) => (
+          <Bubble key={b.fileName} filled={status[b.fileName]?.state === "done"} tone={status[b.fileName]?.state === "error" ? "warn" : "navy"} size={9} />
+        ))}
+        <span style={{ marginLeft: 4 }}>{done}/{built.length}</span>
+      </div>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+        {built.map((b) => {
+          const st = status[b.fileName] ?? { state: "waiting" };
+          return (
+            <li key={b.fileName} className="row" style={{ flexWrap: "nowrap", borderTop: "1px solid var(--line)", paddingTop: 6 }}>
+              <span className="student-id spacer" style={{ minWidth: 0 }}>
+                <span className="mono" style={{ fontSize: 20, lineHeight: "26px" }}>{b.student.id}</span>
+                <b style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis" }}>{b.student.name}</b>
+              </span>
+              {st.state === "done" && (
+                st.result.folderLink ? (
+                  <a href={st.result.folderLink} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
+                    <Status kind="ready">{st.result.replaced ? "교체 완료" : "업로드 완료"}</Status>
+                  </a>
+                ) : (
+                  <Status kind="ready">업로드 완료</Status>
+                )
+              )}
+              {st.state === "uploading" && <Status kind="muted">올리는 중</Status>}
+              {st.state === "waiting" && <Status kind="muted">대기 중</Status>}
+              {st.state === "error" && <span className="status status-review" title={st.message}>실패</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {built.some((b) => status[b.fileName]?.state === "error") && (
+        <ul className="warn" style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+          {built.filter((b) => status[b.fileName]?.state === "error").map((b) => {
+            const st = status[b.fileName] as Extract<UploadStatus, { state: "error" }>;
+            return <li key={b.fileName}>{b.student.id}: {st.message}</li>;
+          })}
+        </ul>
       )}
-      {error && <p style={{ color: "#b00020", margin: 0 }}>{error}</p>}
-      {Object.keys(status).length > 0 && (
-        <table style={{ borderCollapse: "collapse", fontSize: 14 }}>
-          <thead>
-            <tr>
-              <th style={cell}>학생</th>
-              <th style={cell}>상태</th>
-              <th style={cell}>폴더</th>
-            </tr>
-          </thead>
-          <tbody>
-            {built.map((b) => {
-              const st = status[b.fileName] ?? { state: "waiting" };
-              return (
-                <tr key={b.fileName}>
-                  <td style={cell}>{b.student.id} {b.student.name}</td>
-                  <td style={cell}>
-                    {st.state === "waiting" && "대기"}
-                    {st.state === "uploading" && "올리는 중"}
-                    {st.state === "done" && (st.result.replaced ? "업로드됨 (기존 파일 교체)" : "업로드됨")}
-                    {st.state === "error" && <span style={{ color: "#b00020" }}>실패: {st.message}</span>}
-                  </td>
-                  <td style={cell}>
-                    {st.state === "done" && st.result.folderLink ? (
-                      <a href={st.result.folderLink} target="_blank" rel="noreferrer">열기</a>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
+      <span className="note">{ROOT_FOLDER}/{built[0] ? studentFolderName(built[0].student.id, built[0].student.name) : "<번호>_<이름>"}/ 처럼 학생마다 폴더가 따로 있어요.</span>
     </div>
   );
 }
-
-const button: React.CSSProperties = { padding: "8px 12px", background: "var(--accent)", color: "white", border: 0, borderRadius: 6, font: "inherit", cursor: "pointer" };
-const cell: React.CSSProperties = { border: "1px solid #e3e3e3", padding: "4px 8px", textAlign: "left" };

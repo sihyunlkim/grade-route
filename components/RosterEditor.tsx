@@ -1,136 +1,219 @@
 "use client";
 
-import { useState } from "react";
-import { FIELD_LABELS, Student, StudentField, emptyStudent, parseRoster, rosterToCsv, studentErrors } from "@/lib/roster";
+import { useRef, useState } from "react";
+import { FIELD_LABELS, Student, StudentField, emptyStudent, isBlankStudent, parseRoster, rosterToCsv, studentErrors } from "@/lib/roster";
 import { clearRoster, saveRoster, useSavedRoster } from "@/lib/roster-store";
 
-const FIELDS: { key: StudentField; width: number; placeholder: string }[] = [
-  { key: "id", width: 70, placeholder: "101" },
-  { key: "name", width: 100, placeholder: "이름" },
-  { key: "school", width: 120, placeholder: "OO중" },
-  { key: "grade", width: 60, placeholder: "2" },
-  { key: "parentEmail", width: 220, placeholder: "parent@example.com" },
-  { key: "chatRoom", width: 160, placeholder: "김민준 영어" },
+const COLUMNS: { key: StudentField; width: number; placeholder: string; className?: string; suffix?: string; type?: string }[] = [
+  { key: "id", width: 96, placeholder: "101", className: "mono" },
+  { key: "name", width: 140, placeholder: "이름", className: "bold" },
+  { key: "school", width: 157, placeholder: "OO중" },
+  { key: "grade", width: 106, placeholder: "2", suffix: "학년" },
+  { key: "parentEmail", width: 310, placeholder: "parent@example.com", type: "email" },
+  { key: "chatRoom", width: 0, placeholder: "김민준 학부모" },
 ];
 
+const CLEAR_WORD = "명단 지우기";
+
+/**
+ * The student list, edited in place. Every valid change is saved to this
+ * browser right away; while any row has an error the edits stay unsaved and
+ * the rows are marked.
+ */
 export default function RosterEditor() {
   const saved = useSavedRoster();
-  // null = no local edits yet, show what is saved.
+  // null = nothing unsaved, show what is stored.
   const [draft, setDraft] = useState<Student[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [undo, setUndo] = useState<Student[] | null>(null);
+  const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
+  const [clearText, setClearText] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
   const rows = draft ?? saved.students;
-  const dirty = draft !== null;
-  const rowErrors = rows.map((r) => studentErrors(r, rows));
+  const filled = rows.filter((r) => !isBlankStudent(r));
+  const rowErrors = rows.map((r) => (isBlankStudent(r) ? [] : studentErrors(r, filled)));
   const errorCount = rowErrors.filter((e) => e.length > 0).length;
+
+  /** Saves when every non-blank row is valid; otherwise keeps the edit as a draft. */
+  function commit(next: Student[]) {
+    const kept = next.filter((r) => !isBlankStudent(r));
+    const ok = kept.every((r) => studentErrors(r, kept).length === 0);
+    if (ok && next.length === kept.length) {
+      saveRoster([...kept].sort((a, b) => a.id.localeCompare(b.id)));
+      setDraft(null);
+    } else {
+      if (ok && kept.length > 0) saveRoster([...kept].sort((a, b) => a.id.localeCompare(b.id)));
+      setDraft(next);
+    }
+  }
 
   const update = (i: number, key: StudentField, value: string) => {
     setMessage(null);
-    setDraft(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+    commit(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
   };
 
   async function onImport(file: File | undefined) {
     if (!file) return;
     const r = parseRoster(await file.text());
     if (r.errors.length > 0 && r.students.length === 0) {
-      setMessage(`가져오지 못했습니다: ${r.errors.join("; ")}`);
+      setMessage(`가져오지 못했어요: ${r.errors.join("; ")}`);
       return;
     }
-    setDraft(r.students);
-    setMessage(`${r.students.length}명을 불러왔습니다${r.errors.length ? ` (건너뛴 줄 ${r.errors.length}개: ${r.errors.join("; ")})` : ""}. 확인 후 저장하세요.`);
+    setUndo(saved.students.length > 0 ? saved.students : null);
+    commit(r.students);
+    setMessage(`${r.students.length}명을 가져와 명단을 바꿨어요${r.errors.length ? ` (건너뛴 줄 ${r.errors.length}개: ${r.errors.join("; ")})` : ""}.`);
   }
 
-  function onSave() {
-    saveRoster([...rows].sort((a, b) => a.id.localeCompare(b.id)));
-    setDraft(null);
-    setMessage(`${rows.length}명 저장했습니다.`);
+  function onAdd() {
+    setMessage(null);
+    setDraft([...rows, emptyStudent()]);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-cell="${rows.length}-id"]`)?.focus());
   }
 
-  const csvHref = `data:text/csv;charset=utf-8,${encodeURIComponent("﻿" + rosterToCsv(rows))}`;
+  const csvHref = `data:text/csv;charset=utf-8,${encodeURIComponent("﻿" + rosterToCsv(filled))}`;
+  const fileInput = (
+    <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV 파일" onChange={(e) => { onImport(e.target.files?.[0]); e.target.value = ""; }} />
+  );
+
+  if (rows.length === 0) {
+    return (
+      <section className="card stack" style={{ maxWidth: 560 }}>
+        {fileInput}
+        <h2 className="card-title">학생을 추가해 주세요</h2>
+        <p className="muted" style={{ margin: 0 }}>학생 번호와 이름을 추가하면 스캔한 답안지를 명단과 비교할 수 있어요.</p>
+        {message && <p style={{ margin: 0 }}>{message}</p>}
+        <div className="row">
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>CSV 가져오기</button>
+          <button type="button" className="btn btn-primary" onClick={onAdd}>학생 추가</button>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <div style={{ display: "grid", gap: 16, marginTop: 24 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" onClick={() => setDraft([...rows, emptyStudent()])} style={secondary}>+ 학생 추가</button>
-        <label style={{ ...secondary, display: "inline-block" }}>
-          CSV 가져오기
-          <input type="file" accept=".csv,text/csv" style={{ display: "none" }} onChange={(e) => { onImport(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
-        <a href={csvHref} download="graderoute_명단.csv" style={{ ...secondary, textDecoration: "none" }}>CSV 내보내기</a>
-        <span style={{ flex: 1 }} />
-        {dirty && <span style={{ color: "#b06000" }}>저장하지 않은 변경이 있습니다</span>}
-        {dirty && <button type="button" onClick={() => { setDraft(null); setMessage(null); }} style={secondary}>되돌리기</button>}
-        <button type="button" onClick={onSave} disabled={!dirty || errorCount > 0} style={primary}>
-          {errorCount > 0 ? `오류 ${errorCount}줄 고친 뒤 저장` : "저장"}
-        </button>
-      </div>
-      {message && <p style={{ margin: 0 }}>{message}</p>}
-
-      <table style={{ borderCollapse: "collapse", background: "white" }}>
-        <thead>
-          <tr>
-            {FIELDS.map((f) => (
-              <th key={f.key} style={{ ...cell, textAlign: "left" }}>{FIELD_LABELS[f.key]}</th>
-            ))}
-            <th style={cell} />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={FIELDS.length + 1} style={{ ...cell, color: "var(--muted)", padding: 16 }}>
-                명단이 비어 있습니다. “학생 추가” 또는 “CSV 가져오기”로 시작하세요.
-              </td>
-            </tr>
-          )}
-          {rows.map((r, i) => (
-            <tr key={i} style={{ background: rowErrors[i].length ? "#fff5f5" : undefined }}>
-              {FIELDS.map((f) => (
-                <td key={f.key} style={cell}>
-                  <input
-                    aria-label={`${i + 1}번째 줄 ${FIELD_LABELS[f.key]}`}
-                    value={r[f.key]}
-                    placeholder={f.placeholder}
-                    onChange={(e) => update(i, f.key, e.target.value)}
-                    style={{ width: f.width, border: "1px solid var(--border)", borderRadius: 4, padding: "4px 6px", font: "inherit" }}
-                  />
-                </td>
-              ))}
-              <td style={cell}>
-                <button type="button" onClick={() => setDraft(rows.filter((_, j) => j !== i))} style={{ ...secondary, padding: "4px 8px" }} aria-label={`${i + 1}번째 줄 삭제`}>
-                  삭제
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {errorCount > 0 && (
-        <ul style={{ margin: 0, color: "#b00020" }}>
-          {rowErrors.flatMap((errs, i) => errs.map((e) => <li key={`${i}-${e}`}>{i + 1}번째 줄: {e}</li>))}
-        </ul>
-      )}
-
-      <section style={{ borderTop: "1px solid var(--border)", paddingTop: 16, color: "var(--muted)" }}>
-        {saved.savedAt ? `저장된 명단 ${saved.students.length}명 · 마지막 저장 ${new Date(saved.savedAt).toLocaleString("ko-KR")}` : "저장된 명단이 없습니다."}
-        {saved.students.length > 0 && (
-          <div style={{ marginTop: 8 }}>
-            {confirmClear ? (
-              <>
-                <span style={{ color: "#b00020", marginRight: 8 }}>이 브라우저의 명단을 모두 지웁니다. 되돌릴 수 없어요.</span>
-                <button type="button" onClick={() => { clearRoster(); setDraft(null); setConfirmClear(false); setMessage("명단을 지웠습니다."); }} style={{ ...secondary, color: "#b00020" }}>지우기</button>{" "}
-                <button type="button" onClick={() => setConfirmClear(false)} style={secondary}>취소</button>
-              </>
-            ) : (
-              <button type="button" onClick={() => setConfirmClear(true)} style={secondary}>명단 지우기 (공용 컴퓨터에서 쓴 뒤)</button>
+    <>
+      <section className="card" style={{ padding: 0, overflow: "hidden" }}>
+        {fileInput}
+        <div className="row" style={{ padding: 16, borderBottom: "1px solid var(--line)", flexWrap: "nowrap" }}>
+          <div className="spacer">
+            <h2 style={{ margin: 0, fontSize: 21, lineHeight: "31px" }}>등록 학생 {filled.length}명</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {errorCount > 0 ? <span className="warn">표시된 {errorCount}줄을 고치면 자동으로 저장돼요.</span> : "셀을 클릭해 수정할 수 있어요. 고치면 바로 저장돼요."}
+            </p>
+          </div>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>CSV 가져오기</button>
+          <a className="btn" href={csvHref} download="graderoute_명단.csv">CSV 내보내기</a>
+          <button type="button" className="btn btn-primary" onClick={onAdd}>학생 추가</button>
+        </div>
+        {message && (
+          <div className="row" style={{ padding: "10px 16px", borderBottom: "1px solid var(--line)", fontSize: 14 }}>
+            <span className="spacer">{message}</span>
+            {undo && (
+              <button type="button" className="btn" onClick={() => { commit(undo); setUndo(null); setMessage("가져오기 전 명단으로 되돌렸어요."); }}>
+                되돌리기
+              </button>
             )}
           </div>
         )}
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                {COLUMNS.map((c, i) => (
+                  <th key={c.key} className={i === 0 ? "first" : undefined} style={c.width ? { width: c.width } : undefined}>{FIELD_LABELS[c.key]}</th>
+                ))}
+                <th style={{ width: 64 }}><span className="sr-only">삭제</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className={rowErrors[i].length ? "has-error" : undefined}>
+                  {COLUMNS.map((c, ci) => (
+                    <td key={c.key} className={ci === 0 ? "first" : undefined} style={{ paddingLeft: ci === 0 ? 16 : 0 }}>
+                      <span className="row" style={{ flexWrap: "nowrap", gap: 2 }}>
+                        <input
+                          data-cell={`${i}-${c.key}`}
+                          aria-label={`${i + 1}번째 줄 ${FIELD_LABELS[c.key]}`}
+                          aria-invalid={rowErrors[i].length > 0 || undefined}
+                          className={`cell-input ${c.className ?? ""}`}
+                          value={r[c.key]}
+                          placeholder={isBlankStudent(r) ? c.placeholder : undefined}
+                          type={c.type ?? "text"}
+                          inputMode={c.key === "id" || c.key === "grade" ? "numeric" : undefined}
+                          onChange={(e) => update(i, c.key, e.target.value)}
+                          style={c.suffix ? { width: 44 } : undefined}
+                        />
+                        {c.suffix && r[c.key] && <span>{c.suffix}</span>}
+                      </span>
+                    </td>
+                  ))}
+                  <td>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ minHeight: 32, padding: "0 8px", fontWeight: 400, fontSize: 13 }}
+                      aria-label={`${i + 1}번째 줄 삭제`}
+                      onClick={() => commit(rows.filter((_, j) => j !== i))}
+                    >
+                      삭제
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {errorCount > 0 && (
+          <ul className="warn" style={{ margin: 0, padding: "10px 16px 10px 34px", fontSize: 14, borderBottom: "1px solid var(--line)" }}>
+            {rowErrors.flatMap((errs, i) => errs.map((e) => <li key={`${i}-${e}`}>{i + 1}번째 줄: {e}</li>))}
+          </ul>
+        )}
+        <div className="row" style={{ padding: 12 }}>
+          <span className="spacer muted" style={{ fontSize: 14 }}>
+            명단은 이 브라우저에만 저장돼요.{saved.savedAt ? ` 마지막 저장 ${new Date(saved.savedAt).toLocaleString("ko-KR")}` : ""}
+          </span>
+          <button type="button" className="btn" onClick={() => { setClearStep(1); setClearText(""); }}>명단 지우기</button>
+        </div>
       </section>
-    </div>
+
+      {clearStep === 1 && (
+        <section className="card stack pen-mark" style={{ maxWidth: 480 }} role="dialog" aria-label="학생 명단 지우기 1단계">
+          <h2 className="card-title">학생 명단을 지울까요?</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            이 브라우저에 저장된 학생 {saved.students.length}명의 정보가 삭제돼요. 먼저 <a href={csvHref} download="graderoute_명단.csv">CSV로 백업</a>할 수 있어요.
+          </p>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setClearStep(0)}>취소</button>
+            <button type="button" className="btn" onClick={() => setClearStep(2)}>다음</button>
+          </div>
+        </section>
+      )}
+      {clearStep === 2 && (
+        <section className="card stack pen-mark" style={{ maxWidth: 480 }} role="dialog" aria-label="학생 명단 지우기 2단계">
+          <h2 className="card-title">전체 명단을 지울게요</h2>
+          <p className="muted" style={{ margin: 0 }}>이 작업은 되돌릴 수 없어요. “{CLEAR_WORD}”를 입력해 주세요.</p>
+          <input className="input" value={clearText} onChange={(e) => setClearText(e.target.value)} placeholder={CLEAR_WORD} aria-label="확인 문구" />
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setClearStep(0)}>취소</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={clearText.trim() !== CLEAR_WORD}
+              onClick={() => { clearRoster(); setDraft(null); setUndo(null); setClearStep(0); setMessage("명단을 지웠어요."); }}
+            >
+              {CLEAR_WORD}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section style={{ fontSize: 14, lineHeight: "21px" }}>
+        <b>CSV 가져오기 안내</b>
+        <p className="muted" style={{ margin: "4px 0 0" }}>
+          첫 행의 열 이름으로 데이터를 맞춰요: 번호, 이름, 학교, 학년, 학부모 이메일, 카톡방 이름. 가져오면 지금 명단을 바꾸고, 바로 되돌릴 수 있어요.
+        </p>
+      </section>
+    </>
   );
 }
-
-const cell: React.CSSProperties = { border: "1px solid #e3e3e3", padding: 4 };
-const primary: React.CSSProperties = { padding: "8px 14px", background: "var(--accent)", color: "white", border: 0, borderRadius: 6, font: "inherit", cursor: "pointer" };
-const secondary: React.CSSProperties = { padding: "8px 12px", background: "white", color: "var(--fg)", border: "1px solid var(--border)", borderRadius: 6, font: "inherit", cursor: "pointer" };
