@@ -2,7 +2,7 @@
 
 import { zipSync } from "fflate";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { GroupResult, Issue, groupFaces } from "@/lib/bundle";
 import { ROOT_FOLDER, studentFolderName } from "@/lib/deliver";
 import { planExports } from "@/lib/export-plan";
@@ -19,6 +19,7 @@ import type { ReadFace, ReadProgress } from "@/lib/scan/read-scan";
 import { buildStudentPdf } from "@/lib/student-pdf";
 import { connectGoogle, currentToken } from "@/lib/google/session";
 import { UploadList, UploadStatus, uploadAll } from "./DrivePanel";
+import { PageViewer, ViewerContext, useOpenViewer } from "./PageViewer";
 import { Bubble, FileIcon, LockIcon, PageHead, Status, Switch, pad2 } from "./ui";
 
 interface Result {
@@ -193,6 +194,19 @@ function Results({ result }: { result: Result }) {
   const [choices, setChoices] = useState<Record<number, string>>({});
   const [editing, setEditing] = useState<Set<number>>(new Set());
   const [outsideAck, setOutsideAck] = useState(false);
+  const [viewer, setViewer] = useState<{ pages: number[]; at: number } | null>(null);
+  const openViewer = useCallback((pages: number[], at: number) => setViewer({ pages, at }), []);
+  const closeViewer = useCallback(() => setViewer(null), []);
+  const pageCaption = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const it of items) {
+      for (const [face, ps] of Object.entries(it.bundle.facePages)) {
+        const who = resolveStudent(it, undefined) ?? it.readId ?? `묶음 ${it.bundle.index}`;
+        for (const p of ps) m.set(p, `${who} · ${face}/${it.bundle.totalFaces}면 · p.${p + 1}`);
+      }
+    }
+    return (p: number) => m.get(p) ?? `p.${p + 1}`;
+  }, [items]);
 
   const resolved = useMemo(() => new Map(items.map((it) => [it.bundle.index, resolveStudent(it, choices[it.bundle.index])])), [items, choices]);
   const conflicts = useMemo(() => {
@@ -218,7 +232,7 @@ function Results({ result }: { result: Result }) {
   const fixes = autoFixes(items, faces);
 
   return (
-    <>
+    <ViewerContext.Provider value={openViewer}>
       <section className="card row" style={{ padding: 15 }}>
         <FileIcon />
         <span style={{ fontSize: 14 }}>{result.fileName}</span>
@@ -303,8 +317,10 @@ function Results({ result }: { result: Result }) {
                       return (
                         <tr key={it.bundle.index}>
                           <td style={{ paddingLeft: 13, height: 46 }}>
-                            {/* eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail */}
-                            <img className="thumb" src={cover.thumbnail} alt={`묶음 ${it.bundle.index} 표지`} width={27} height={35} style={{ objectFit: "cover" }} />
+                            <button type="button" className="thumb-button" title="크게 보기" onClick={() => openViewer(it.bundle.orderedPageIndices, 0)}>
+                              {/* eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail */}
+                              <img className="thumb" src={cover.thumbnail} alt={`묶음 ${it.bundle.index} 표지`} width={27} height={35} style={{ objectFit: "cover" }} />
+                            </button>
                           </td>
                           <td><span className="mono" style={{ fontSize: 26, lineHeight: "32px" }}>{id}</span></td>
                           <td><b>{s?.name ?? "?"}</b>{it.bundle.copy !== undefined && <span className="note"> · 사본 {it.bundle.copy}</span>}</td>
@@ -357,13 +373,14 @@ function Results({ result }: { result: Result }) {
             <p className="note" style={{ margin: 0 }}>어두운 픽셀 비율을 함께 보여 줘요. 내용이 있는데 여기 있다면 QR을 못 읽은 면이에요.</p>
             <div className="row">
               {grouped.blankFaces.map((f) => (
-                <Thumb key={f.pageIndex} src={faces[f.pageIndex].thumbnail} caption={`p.${f.pageIndex + 1} · ${((f.inkRatio ?? 0) * 100).toFixed(2)}%`} />
+                <Thumb key={f.pageIndex} page={f.pageIndex} group={grouped.blankFaces.map((b) => b.pageIndex)} src={faces[f.pageIndex].thumbnail} caption={`p.${f.pageIndex + 1} · ${((f.inkRatio ?? 0) * 100).toFixed(2)}%`} />
               ))}
             </div>
           </div>
         )}
       </details>
-    </>
+      {viewer && <PageViewer key={`${viewer.pages.join(",")}@${viewer.at}`} scan={result.scan} pages={viewer.pages} at={viewer.at} caption={pageCaption} onClose={closeViewer} />}
+    </ViewerContext.Provider>
   );
 }
 
@@ -399,6 +416,7 @@ function ReviewCard(props: {
 }) {
   const { item, items, faces, roster, choice, onChoose, conflictWith } = props;
   const { bundle } = item;
+  const open = useOpenViewer();
   const text = reviewText(item, items, roster, OMR_THRESHOLDS);
   const student = resolveStudent(item, choice);
   const shownId = student ?? item.readId ?? (item.decision ? item.decision.columns.map((c, i) => (text.flaggedColumns.includes(i) ? "?" : String(c.darkestDigit))).join("") : "???");
@@ -413,10 +431,10 @@ function ReviewCard(props: {
   return (
     <section className={`card${settled ? "" : " pen-mark"}`} style={{ display: "grid", gap: 12 }} aria-label={`묶음 ${bundle.index}`}>
       <div className="row" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 8, flexWrap: "nowrap", gap: 9 }}>
-        <a href={cover.coverCrop ?? cover.thumbnail} target="_blank" rel="noreferrer" title="표지 크게 보기">
+        <button type="button" className="thumb-button" title="크게 보기" onClick={() => open(bundle.orderedPageIndices, Math.max(0, bundle.orderedPageIndices.indexOf(cover.pageIndex)))}>
           {/* eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail */}
           <img className="thumb" src={cover.thumbnail} alt={`묶음 ${bundle.index} 표지`} width={38} height={49} style={{ objectFit: "cover" }} />
-        </a>
+        </button>
         <div className="spacer" style={{ minWidth: 0 }}>
           <span className="student-id">
             <span className="mono" style={settled ? undefined : { color: "var(--ink)" }}>{shownId}</span>
@@ -471,7 +489,7 @@ function ReviewCard(props: {
             )}
             <div className="row" style={{ marginTop: 6 }}>
               {bundle.orderedPageIndices.map((p) => (
-                <Thumb key={p} src={faces[p].thumbnail} caption={`${faceOf(bundle.facePages, p)}면 · p.${p + 1}`} />
+                <Thumb key={p} page={p} group={bundle.orderedPageIndices} src={faces[p].thumbnail} caption={`${faceOf(bundle.facePages, p)}면 · p.${p + 1}`} />
               ))}
             </div>
           </details>
@@ -714,7 +732,7 @@ function IssueList({ issues, faces }: { issues: Issue[]; faces: ReadFace[] }) {
           <div className="note">{issue.reason}</div>
           {issue.pageIndices.length > 0 && issue.pageIndices.length <= 4 && (
             <div className="row" style={{ marginTop: 6 }}>
-              {issue.pageIndices.map((p) => <Thumb key={p} src={faces[p].thumbnail} caption={`p.${p + 1}`} />)}
+              {issue.pageIndices.map((p) => <Thumb key={p} page={p} group={issue.pageIndices} src={faces[p].thumbnail} caption={`p.${p + 1}`} />)}
             </div>
           )}
         </li>
@@ -723,11 +741,16 @@ function IssueList({ issues, faces }: { issues: Issue[]; faces: ReadFace[] }) {
   );
 }
 
-function Thumb({ src, caption }: { src: string; caption: string }) {
+/** A page thumbnail; click opens the full-size viewer on `group` (defaults to this page). */
+function Thumb({ src, caption, page, group }: { src: string; caption: string; page: number; group?: number[] }) {
+  const open = useOpenViewer();
+  const pages = group ?? [page];
   return (
     <figure style={{ margin: 0, width: 96 }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail */}
-      <img className="thumb" src={src} alt={caption} width={96} />
+      <button type="button" className="thumb-button" onClick={() => open(pages, Math.max(0, pages.indexOf(page)))} aria-label={`${caption} 크게 보기`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail */}
+        <img className="thumb" src={src} alt={caption} width={96} />
+      </button>
       <figcaption className="note">{caption}</figcaption>
     </figure>
   );

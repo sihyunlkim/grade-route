@@ -772,3 +772,55 @@ select {
     overflow-x: auto;
   }
 }
+
+/* ---------- full-size page viewer ---------- */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(20, 28, 40, 0.88);
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  color: var(--white);
+  background: var(--navy);
+}
+
+.viewer-bar .btn {
+  min-height: 36px;
+}
+
+.viewer-stage {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px;
+}
+
+.viewer-stage img {
+  max-width: min(100%, 1000px);
+  height: auto;
+  background: var(--white);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+.thumb-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
+  text-align: left;
+}
+
+.thumb-button:hover .thumb {
+  border-color: var(--navy);
+}
