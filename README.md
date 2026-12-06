@@ -21,7 +21,7 @@ mixed together are then caught exactly. Leave it empty for the original one-shar
 - [x] Step 3: OMR read + review screen (thresholds 0.15 / 0.15, checked on 3 hand-filled batches incl. a real double mark)
 - [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
 - [x] Step 5: Google sign-in + Drive upload (tested with a real account) + sharing with the parent's account, link fallback
-- [ ] Step 6: email notification + KakaoTalk notice copy
+- [x] Step 6: parent email via Gmail API (gmail.send) after sharing + KakaoTalk notice copy button
 - [ ] Step 7: experiment and results
 
 ## Develop
@@ -56,6 +56,7 @@ npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill 
 - `lib/roster.ts`, `lib/review.ts`: roster CSV (header-based), roster rules, per-bundle review items and the export gate.
 - `lib/roster-store.ts`, `components/RosterEditor.tsx`, `/students`: in-app student list saved in this browser's localStorage only (CSV import/export, clear button).
 - `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate (settled bundles go, the rest are held with a reason) + what goes in each student's PDF; builds it with pdf-lib.
+- `lib/notify.ts`, `lib/google/gmail.ts`: parent email and KakaoTalk texts, MIME (RFC 2047 headers, base64 body) and the Gmail send call.
 - `lib/review-text.ts`: plain-Korean problem sentences for the review cards, built from the structured review data.
 - `app/globals.css`, `components/ui.tsx`, `components/TopBar.tsx`: design tokens and shared pieces from the Figma redesign (fonts via `@fontsource`).
 - `lib/google/`, `lib/deliver.ts`: Google sign-in (token model, no secret), minimal Drive client, upload into `GradeRoute/<id>_<name>/`.

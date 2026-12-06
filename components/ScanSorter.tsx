@@ -540,6 +540,8 @@ function ExportPanel(props: {
   const [examName, setExamName] = useState("");
   const [includeCover, setIncludeCover] = useState(true);
   const [shareWithParents, setShareWithParents] = useState(true);
+  const [emailParents, setEmailParents] = useState(true);
+  const [senderName, setSenderName] = useState("");
   const [built, setBuilt] = useState<Built[] | null>(null);
   const [busy, setBusy] = useState<"zip" | "drive" | null>(null);
   const [upload, setUpload] = useState<Record<string, UploadStatus> | null>(null);
@@ -600,7 +602,7 @@ function ExportPanel(props: {
       // Ask for Google first, straight from the click, so the popup is not blocked.
       if (!currentToken()) await connectGoogle();
       const out = built ?? (await build());
-      await uploadAll(out, (f, s) => setUpload((u) => ({ ...(u ?? {}), [f]: s })), { shareWithParents });
+      await uploadAll(out, (f, s) => setUpload((u) => ({ ...(u ?? {}), [f]: s })), { shareWithParents, emailParents: shareWithParents && emailParents, examName: examName.trim(), senderName: senderName.trim() });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -641,6 +643,18 @@ function ExportPanel(props: {
           <Switch checked={shareWithParents} onChange={setShareWithParents} label="Drive 업로드 후 학부모에게 공유" />
         </div>
         {shareWithParents && <span className="field-hint" style={{ marginTop: -8 }}>학부모 이메일 계정에 보기 권한을 주고, Google 계정이 아니라 실패하면 그 폴더만 링크로 공유해요. 테스트할 때는 명단에 내 이메일만 넣으세요.</span>}
+        {shareWithParents && (
+          <>
+            <div className="switch-row" style={{ minHeight: 32 }}>
+              <span>공유 뒤 학부모에게 이메일</span>
+              <Switch checked={emailParents} onChange={setEmailParents} label="공유 뒤 학부모에게 이메일" />
+            </div>
+            <label className="field" style={{ gap: 4 }}>
+              <span className="field-hint">보내는 사람 이름 (선택, 메일 제목과 카톡 문구 앞에 붙어요)</span>
+              <input className="input" value={senderName} onChange={(e) => setSenderName(e.target.value)} placeholder="예: 가짜영어학원" />
+            </label>
+          </>
+        )}
         <button type="button" className="btn btn-primary btn-block" disabled={disabled} onClick={onZip}>
           {busy === "zip" ? "만드는 중…" : "학생별 PDF 받기 (zip)"}
         </button>
