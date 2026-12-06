@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { planExports } from "@/lib/export-plan";
 import { DEFAULT_QR_CORNER, QrCorner } from "@/lib/layout";
 import { buildStudentPdf } from "@/lib/student-pdf";
+import { DrivePanel } from "./DrivePanel";
 import { GroupResult, Issue, groupFaces } from "@/lib/bundle";
 import { readColumns } from "@/lib/omr/decide";
 import { fillsCsv, summarizeFills } from "@/lib/omr/debug";
@@ -201,7 +202,8 @@ function Results({ result }: { result: Result }) {
   );
 }
 
-interface Built {
+export interface Built {
+  student: Student;
   fileName: string;
   url: string;
   bytes: Uint8Array;
@@ -229,6 +231,7 @@ function ExportPanel({ result, choices, locked }: { result: Result; choices: Rec
       for (const e of plan.exports) {
         const bytes = await buildStudentPdf(result.scan, e.pages, e.fileName.replace(/\.pdf$/, ""));
         out.push({
+          student: e.student,
           fileName: e.fileName,
           url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })),
           bytes,
@@ -286,6 +289,7 @@ function ExportPanel({ result, choices, locked }: { result: Result; choices: Rec
               </li>
             ))}
           </ul>
+          <DrivePanel built={built} />
         </div>
       )}
     </section>

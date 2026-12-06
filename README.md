@@ -20,13 +20,14 @@ mixed together are then caught exactly. Leave it empty for the original one-shar
 - [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
 - [x] Step 3: OMR read + review screen (thresholds 0.15 / 0.15, provisional)
 - [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
-- [ ] Step 5: Google sign-in + Drive upload
+- [x] Step 5: Google sign-in + Drive upload (sharing: pending decision)
 - [ ] Step 6: email notification + KakaoTalk notice copy
 - [ ] Step 7: experiment and results
 
 ## Develop
 
 ```bash
+cp .env.example .env.local   # then put your OAuth client ID in it
 npm install
 npm run dev          # http://localhost:3000
 npm test             # unit tests (lib/)
@@ -54,6 +55,7 @@ npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill 
 - `lib/omr/`: alignment marks (Otsu + connected components), homography, bubble fill ratios, ID decision rules, unset thresholds.
 - `lib/roster.ts`, `lib/review.ts`: roster CSV, roster rules, per-bundle review items and the export gate.
 - `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate + what goes in each student's PDF; builds it with pdf-lib.
+- `lib/google/`, `lib/deliver.ts`: Google sign-in (token model, no secret), minimal Drive client, upload into `GradeRoute/<id>_<name>/`.
 - `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.
 - `components/PacketGenerator.tsx`, `components/ScanSorter.tsx`: step 1 and 2 UI (`/`, `/sort`). All PDF work runs in the browser.
 
