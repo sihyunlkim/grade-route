@@ -13,7 +13,7 @@ import {
 } from "./layout";
 import { planFaces } from "./face-plan";
 import { PageBox, normalizeRotation, viewedPointToPdf, viewedRectToPdf, viewedSizeMm } from "./page-geometry";
-import { encodeFacePayload } from "./qr-payload";
+import { MAX_COPIES, encodeFacePayload } from "./qr-payload";
 import { darkRuns, qrMatrix } from "./qr-matrix";
 
 export interface PacketOptions {
@@ -25,6 +25,11 @@ export interface PacketOptions {
   fontBytes: Uint8Array | ArrayBuffer;
   qrCorner?: QrCorner;
   duplex?: boolean;
+  /**
+   * Numbered copies (SPEC.md 4): make this many sets, each with its own copy
+   * number in every QR. Omit or 0 for one shared set printed N times.
+   */
+  copies?: number;
 }
 
 export interface PacketResult {
@@ -32,6 +37,8 @@ export interface PacketResult {
   totalFaces: number;
   /** Physical faces in the output, including blanks. */
   physicalFaces: number;
+  /** Number of sets in the PDF (1 for a shared set). */
+  sets: number;
 }
 
 const BLACK = rgb(0, 0, 0);
@@ -69,43 +76,42 @@ export async function generatePacket(opts: PacketOptions): Promise<PacketResult>
   const source = opts.originalPdf ? await PDFDocument.load(opts.originalPdf) : undefined;
   const pageCount = source?.getPageCount() ?? 0;
   const plan = planFaces(pageCount, opts.duplex ?? false);
-  const copied = source ? await out.copyPages(source, source.getPageIndices()) : [];
   const corner = opts.qrCorner ?? DEFAULT_QR_CORNER;
   const a4: [number, number] = [A4.widthMm * MM_TO_PT, A4.heightMm * MM_TO_PT];
+  const copies = opts.copies ?? 0;
+  if (!Number.isInteger(copies) || copies < 0 || copies > MAX_COPIES) throw new Error(`copies must be 0..${MAX_COPIES}`);
+  const sets: (number | undefined)[] = copies === 0 ? [undefined] : Array.from({ length: copies }, (_, i) => i + 1);
 
-  let lastSize = a4;
-  for (const planned of plan.faces) {
-    switch (planned.kind) {
-      case "cover": {
-        const page = out.addPage(a4);
-        drawCover(page, font, opts.examName, encodeFacePayload({
-          examCode: opts.examCode,
-          face: 1,
-          totalFaces: plan.totalFaces,
-        }));
-        break;
+  for (const copy of sets) {
+    // copyPages per set: each set needs its own page objects to stamp.
+    const copied = source ? await out.copyPages(source, source.getPageIndices()) : [];
+    let lastSize = a4;
+    for (const planned of plan.faces) {
+      switch (planned.kind) {
+        case "cover": {
+          const page = out.addPage(a4);
+          drawCover(page, font, opts.examName, encodeFacePayload({ examCode: opts.examCode, copy, face: 1, totalFaces: plan.totalFaces }), copy);
+          break;
+        }
+        case "original": {
+          const page = out.addPage(copied[planned.sourcePageIndex]);
+          stampOriginalPage(page, corner, encodeFacePayload({ examCode: opts.examCode, copy, face: planned.face, totalFaces: plan.totalFaces }));
+          const { width, height } = page.getSize();
+          lastSize = [width, height];
+          break;
+        }
+        case "blank":
+          out.addPage(lastSize);
+          break;
       }
-      case "original": {
-        const page = out.addPage(copied[planned.sourcePageIndex]);
-        stampOriginalPage(page, corner, encodeFacePayload({
-          examCode: opts.examCode,
-          face: planned.face,
-          totalFaces: plan.totalFaces,
-        }));
-        const { width, height } = page.getSize();
-        lastSize = [width, height];
-        break;
-      }
-      case "blank":
-        out.addPage(lastSize);
-        break;
     }
   }
 
   return {
     pdf: await out.save(),
     totalFaces: plan.totalFaces,
-    physicalFaces: plan.faces.length,
+    physicalFaces: plan.faces.length * sets.length,
+    sets: sets.length,
   };
 }
 
@@ -132,7 +138,7 @@ function drawTextMm(page: PDFPage, box: PageBox, font: PDFFont, text: string, xM
   page.drawText(text, { x: p.x, y: p.y, size, font, color });
 }
 
-function drawCover(page: PDFPage, font: PDFFont, examName: string, payload: string) {
+function drawCover(page: PDFPage, font: PDFFont, examName: string, payload: string, copy?: number) {
   const box = boxOf(page);
   const { widthMm, heightMm } = viewedSizeMm(box);
 
@@ -142,6 +148,10 @@ function drawCover(page: PDFPage, font: PDFFont, examName: string, payload: stri
   }
 
   drawQr(page, box, payload, COVER.qr.xMm, COVER.qr.yMm, COVER.qr.sizeMm);
+  if (copy !== undefined) {
+    const label = COVER.copyLabel;
+    drawTextMm(page, box, font, `사본 ${String(copy).padStart(3, "0")}`, label.xMm, label.yMm, label.fontSizePt, GRAY);
+  }
 
   const en = COVER.examName;
   drawTextMm(page, box, font, examName, en.xMm, en.yMm, en.fontSizePt);

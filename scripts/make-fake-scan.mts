@@ -41,11 +41,11 @@ function rng(seed: number) {
 type Mark = [col: number, digit: number, grey?: number, size?: number];
 const marksFor = (id: string): Mark[] => [...id].map((d, col) => [col, Number(d)]);
 
-async function fillCover(packet: Uint8Array, student: { id: string; name: string }, marks: Mark[] = marksFor(student.id)) {
+async function fillCover(packet: Uint8Array, student: { id: string; name: string }, marks: Mark[] = marksFor(student.id), coverIndex = 0) {
   const doc = await PDFDocument.load(packet);
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(FONT, { subset: false, features: { calt: false, locl: false } });
-  const cover = doc.getPage(0);
+  const cover = doc.getPage(coverIndex);
   const H = cover.getHeight();
   const nf = COVER.nameField;
   cover.drawText(student.name, { x: (nf.underline.x1Mm + 4) * MM_TO_PT, y: H - (nf.underline.yMm - 1.5) * MM_TO_PT, size: 15, font, color: rgb(0.15, 0.15, 0.2) });
@@ -135,3 +135,26 @@ for (const c of omrCases) {
   omrFaces.push(...pngs.map((png, j) => ({ label: `${c.id}/${c.label}:${labels[j]}`, png, upsideDown: c.upsideDown })));
 }
 await writeScan("test-data/fake_scan_omr_cases.pdf", omrFaces, 3);
+
+// Numbered copies (SPEC.md 4 option): 6 sets handed out to students in a
+// different order than printed; copy 3's cover is lost; copies 4 and 5 get
+// mixed when stacking.
+const numbered = await generatePacket({ examName: "FAKE 12월 영어 단어 시험", examCode: "ENUM5", originalPdf: ORIGINAL, fontBytes: FONT, duplex: true, copies: 6 });
+const handout = ["104", "101", "106", "102", "105", "103"]; // copy i -> student
+let filled = numbered.pdf;
+for (const [i, id] of handout.entries()) {
+  const s = roster.find((r) => r.id === id)!;
+  filled = await fillCover(filled, s, marksFor(id), i * 6);
+}
+const all = rasterise(filled);
+const labels = ["cover", "blank", "f2", "f3", "f4", "blank"];
+const sets = handout.map((id, i) => all.slice(i * 6, i * 6 + 6).map((png, j) => ({ label: `c${i + 1}/${id}:${labels[j]}`, png })));
+const c4 = sets[3];
+const c5 = sets[4];
+const numberedScan: Face[] = [
+  ...sets[0], ...sets[1],
+  ...sets[2].slice(1), // cover of copy 3 lost
+  c4[0], c4[1], c5[0], c5[1], c4[2], c5[2], c5[3], c4[3], c4[4], c4[5], c5[4], c5[5],
+  ...sets[5],
+];
+await writeScan("test-data/fake_scan_numbered.pdf", numberedScan, 4);

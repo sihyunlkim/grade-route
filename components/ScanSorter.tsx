@@ -170,7 +170,7 @@ function Results({ result }: { result: Result }) {
         <ReviewCard
           key={it.bundle.index}
           item={it}
-          cover={faces[it.bundle.coverPageIndex]}
+          cover={faces[it.bundle.coverPageIndex ?? it.bundle.orderedPageIndices[0]]}
           roster={roster}
           choice={choices[it.bundle.index]}
           onChoose={(id) => setChoices((c) => ({ ...c, [it.bundle.index]: id }))}
@@ -312,7 +312,7 @@ function ReviewCard(props: {
     <section style={{ ...card, borderColor: ready ? "var(--border)" : "#d33" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <h2 style={h2}>
-          묶음 {bundle.index} {student ? `→ ${student} ${name ?? ""}` : ""}
+          묶음 {bundle.index}{bundle.copy !== undefined ? ` (사본 ${bundle.copy})` : ""} {student ? `→ ${student} ${name ?? ""}` : ""}
         </h2>
         <span style={{ ...badge, ...(ready ? okBadge : reviewBadge) }}>{ready ? "준비됨" : choice ? "사람이 확인함" : "확인 필요"}</span>
       </div>
@@ -327,7 +327,8 @@ function ReviewCard(props: {
             <img src={cover.thumbnail} alt={`묶음 ${bundle.index} 표지`} width={160} style={{ border: "1px solid var(--border)" }} />
           )}
           <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 0" }}>
-            표지 p.{bundle.coverPageIndex + 1}
+            {bundle.coverPageIndex === null ? `표지 없음 · 첫 면 p.${cover.pageIndex + 1}` : `표지 p.${bundle.coverPageIndex + 1}`}
+            {bundle.copy !== undefined ? ` · 사본 ${bundle.copy}` : ""}
             {omr?.orientation === "upside-down" ? " · 거꾸로 스캔됨 (바로 세워 표시)" : ""}
           </p>
         </div>
@@ -474,6 +475,9 @@ const ISSUE_LABEL: Record<Issue["code"], string> = {
   foreign_exam: "다른 시험지 섞임",
   unparseable_qr: "모르는 QR",
   face_before_first_cover: "표지 앞의 면",
+  no_cover: "표지 없는 사본",
+  copies_mixed: "사본 섞임 재정렬",
+  mixed_qr_format: "사본 번호 없는 면",
 };
 
 const SOURCE_LABEL = { faces: "면 검사", omr: "OMR", roster: "명단" } as const;

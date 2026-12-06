@@ -27,6 +27,7 @@ interface Output {
   fileName: string;
   totalFaces: number;
   physicalFaces: number;
+  sets: number;
 }
 
 export default function PacketGenerator() {
@@ -35,6 +36,7 @@ export default function PacketGenerator() {
   const [file, setFile] = useState<File | null>(null);
   const [corner, setCorner] = useState<QrCorner>(DEFAULT_QR_CORNER);
   const [duplex, setDuplex] = useState(false);
+  const [copies, setCopies] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [output, setOutput] = useState<Output | null>(null);
@@ -63,6 +65,7 @@ export default function PacketGenerator() {
         fontBytes,
         qrCorner: corner,
         duplex,
+        copies: copies.trim() === "" ? 0 : Number(copies),
       });
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(new Blob([res.pdf as BlobPart], { type: "application/pdf" }));
@@ -72,6 +75,7 @@ export default function PacketGenerator() {
         fileName: `${code}_${examName.trim().replace(/[\\/:*?"<>|\s]+/g, "_")}_양식.pdf`,
         totalFaces: res.totalFaces,
         physicalFaces: res.physicalFaces,
+        sets: res.sets,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -108,6 +112,10 @@ export default function PacketGenerator() {
           </select>
         </Field>
 
+        <Field label="사본 수 (선택)" hint="비우면 한 세트를 학생 수만큼 인쇄합니다. 숫자를 넣으면 세트마다 사본 번호가 QR에 들어가, 표지가 빠지거나 종이가 섞여도 정확히 묶습니다. 학생 수 + 여유분을 넣으세요.">
+          <input type="number" min={1} max={999} value={copies} onChange={(e) => setCopies(e.target.value)} placeholder="예: 22" style={inputStyle} />
+        </Field>
+
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
           <input type="checkbox" checked={duplex} onChange={(e) => setDuplex(e.target.checked)} />
           <span>
@@ -125,7 +133,9 @@ export default function PacketGenerator() {
         {output && (
           <div style={{ display: "grid", gap: 8 }}>
             <p style={{ margin: 0 }}>
-              QR 있는 면 {output.totalFaces}개, 인쇄 면 {output.physicalFaces}개. 학생 수만큼 인쇄하세요.
+              {output.sets > 1
+                ? `사본 ${output.sets}세트, 세트당 QR 면 ${output.totalFaces}개, 전체 인쇄 면 ${output.physicalFaces}개. 한 번만 인쇄하세요.`
+                : `QR 있는 면 ${output.totalFaces}개, 인쇄 면 ${output.physicalFaces}개. 학생 수만큼 인쇄하세요.`}
             </p>
             <a href={output.url} download={output.fileName} style={{ ...primaryButton, textAlign: "center", textDecoration: "none" }}>
               다운로드

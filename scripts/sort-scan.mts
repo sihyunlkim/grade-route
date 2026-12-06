@@ -33,7 +33,7 @@ const ms = performance.now() - t0;
 const r = groupFaces(faces);
 console.log(`exam ${r.examCode}, ${faces.length} faces, QR search ${ms.toFixed(0)} ms (${(ms / faces.length).toFixed(0)} ms/face)`);
 for (const b of r.bundles) {
-  console.log(`bundle ${b.index} (cover p.${b.coverPageIndex + 1}) ${b.status}: pages ${b.orderedPageIndices.map((i) => i + 1).join(",")}`);
+  console.log(`bundle ${b.index}${b.copy !== undefined ? ` copy ${b.copy}` : ""} (cover ${b.coverPageIndex === null ? "none" : `p.${b.coverPageIndex + 1}`}) ${b.status}: pages ${b.orderedPageIndices.map((i) => i + 1).join(",")}`);
   for (const i of b.issues) console.log(`   [${i.severity}] ${i.reason}`);
 }
 for (const i of r.issues) console.log(`[${i.severity}] ${i.reason}`);

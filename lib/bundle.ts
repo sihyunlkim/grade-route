@@ -25,7 +25,10 @@ export interface Issue {
     | "total_mismatch"
     | "foreign_exam"
     | "unparseable_qr"
-    | "face_before_first_cover";
+    | "face_before_first_cover"
+    | "no_cover"
+    | "copies_mixed"
+    | "mixed_qr_format";
   severity: Severity;
   reason: string;
   pageIndices: number[];
@@ -34,7 +37,10 @@ export interface Issue {
 export interface Bundle {
   /** 1-based position in the scan. */
   index: number;
-  coverPageIndex: number;
+  /** Copy number from the QR (numbered-copies option), else undefined. */
+  copy?: number;
+  /** Null only for a numbered copy whose cover was not found. */
+  coverPageIndex: number | null;
   totalFaces: number;
   /** Page indices sorted by face number (first copy of a duplicate wins). */
   orderedPageIndices: number[];
@@ -58,7 +64,7 @@ const pages = (xs: number[]) => xs.map(page).join(", ");
 export function groupFaces(faces: ScannedFace[], expectedExamCode?: string): GroupResult {
   const issues: Issue[] = [];
   const blankFaces: GroupResult["blankFaces"] = [];
-  const parsed: { pageIndex: number; examCode: string; face: number; totalFaces: number }[] = [];
+  const parsed: ParsedFace[] = [];
 
   for (const f of faces) {
     if (f.qrText === null) {
@@ -90,6 +96,8 @@ export function groupFaces(faces: ScannedFace[], expectedExamCode?: string): Gro
     return false;
   });
 
+  if (own.some((p) => p.copy !== undefined)) return groupByCopy(own, examCode, blankFaces, issues);
+
   // A cover (face 1) starts a new bundle; every other face joins the current one.
   const groups: (typeof own)[] = [];
   const stray: number[] = [];
@@ -111,20 +119,73 @@ export function groupFaces(faces: ScannedFace[], expectedExamCode?: string): Gro
   return { examCode, bundles, blankFaces, issues };
 }
 
-function checkBundle(
-  index: number,
-  faces: { pageIndex: number; face: number; totalFaces: number }[],
-): Bundle {
-  const cover = faces[0];
-  const totalFaces = cover.totalFaces;
+interface ParsedFace {
+  pageIndex: number;
+  examCode: string;
+  copy?: number;
+  face: number;
+  totalFaces: number;
+}
+
+/**
+ * Numbered copies: every face carries its copy number, so bundles are formed
+ * by copy, not by where the covers happen to be in the scan.
+ */
+function groupByCopy(own: ParsedFace[], examCode: string | null, blankFaces: GroupResult["blankFaces"], issues: Issue[]): GroupResult {
+  const unnumbered = own.filter((p) => p.copy === undefined);
+  if (unnumbered.length > 0) {
+    issues.push({
+      code: "mixed_qr_format",
+      severity: "review",
+      reason: `${pages(unnumbered.map((p) => p.pageIndex))} have no copy number while the rest of the scan does`,
+      pageIndices: unnumbered.map((p) => p.pageIndex),
+    });
+  }
+  const byCopy = new Map<number, ParsedFace[]>();
+  for (const p of own) if (p.copy !== undefined) byCopy.set(p.copy, [...(byCopy.get(p.copy) ?? []), p]);
+
+  const bundles = [...byCopy.entries()]
+    .sort(([, a], [, b]) => a[0].pageIndex - b[0].pageIndex)
+    .map(([copy, faces], i) => {
+      const b = checkBundle(i + 1, faces, copy);
+      const idx = faces.map((f) => f.pageIndex);
+      // Contiguous in the scan apart from blank faces?
+      const blanks = new Set(blankFaces.map((f) => f.pageIndex));
+      let mixed = false;
+      for (let p = Math.min(...idx); p <= Math.max(...idx); p++) if (!idx.includes(p) && !blanks.has(p)) mixed = true;
+      if (mixed) {
+        b.issues.push({
+          code: "copies_mixed",
+          severity: "info",
+          reason: `copy ${copy}'s sheets were mixed with other sheets in the scan (${pages(idx)}); regrouped by copy number`,
+          pageIndices: idx,
+        });
+      }
+      return b;
+    });
+  return { examCode, bundles, blankFaces, issues };
+}
+
+function checkBundle(index: number, faces: ParsedFace[], copy?: number): Bundle {
+  const cover = faces.find((f) => f.face === 1) ?? null;
+  const totalFaces = cover?.totalFaces ?? mostCommon(faces.map((f) => f.totalFaces));
   const issues: Issue[] = [];
+
+  if (!cover) {
+    issues.push({
+      code: "no_cover",
+      severity: "review",
+      reason: `copy ${copy} has no cover, so its student cannot be read (${pages(faces.map((f) => f.pageIndex))} found)`,
+      pageIndices: faces.map((f) => f.pageIndex),
+    });
+  }
 
   const mismatched = faces.filter((f) => f.totalFaces !== totalFaces);
   if (mismatched.length > 0) {
     issues.push({
       code: "total_mismatch",
       severity: "review",
-      reason: `${pages(mismatched.map((f) => f.pageIndex))} say a different total than the cover (${totalFaces} faces)`,
+      reason: `${pages(mismatched.map((f) => f.pageIndex))} say a different total than the ${cover ? "cover" : "other faces"} (${totalFaces} faces)`,
       pageIndices: mismatched.map((f) => f.pageIndex),
     });
   }
@@ -150,7 +211,7 @@ function checkBundle(
       severity: "review",
       reason:
         `face ${face} scanned ${idx.length} times (${pages(idx)})` +
-        (dupFaces.length > 1 ? "; several faces repeat, so another student's sheets may be here without their cover" : ""),
+        (dupFaces.length > 1 && copy === undefined ? "; several faces repeat, so another student's sheets may be here without their cover" : ""),
       pageIndices: idx,
     });
   }
@@ -173,7 +234,8 @@ function checkBundle(
 
   return {
     index,
-    coverPageIndex: cover.pageIndex,
+    copy,
+    coverPageIndex: cover?.pageIndex ?? null,
     totalFaces,
     orderedPageIndices,
     facePages,
@@ -194,4 +256,10 @@ function majorityExamCode(parsed: { examCode: string }[]): string | null {
     }
   }
   return best;
+}
+
+function mostCommon(xs: number[]): number {
+  const counts = new Map<number, number>();
+  for (const x of xs) counts.set(x, (counts.get(x) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }

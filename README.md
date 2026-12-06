@@ -7,6 +7,13 @@ Google Drive folder with a parent email notification.
 Portfolio side project. **Only fake test data is used.** See `SPEC.md` for the full design
 and `DECISIONS.md` for the decisions made along the way.
 
+## Numbered copies (option)
+
+Enter a number of copies on the sheet generator and every set gets its own copy number in the QR
+(`GS|<code>|<copy>|<face>|<total>`). Sets are handed out anonymously; at sort time faces are grouped
+by copy number and the cover OMR links each copy to a student. A lost cover or two students' sheets
+mixed together are then caught exactly. Leave it empty for the original one-shared-set mode.
+
 ## Status
 
 - [x] Step 1: sheet generator (cover page + page QR stamping)

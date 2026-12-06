@@ -35,9 +35,12 @@ export function buildReview(
     const reasons: Reason[] = bundle.issues
       .filter((i) => i.severity === "review")
       .map((i) => ({ source: "faces" as const, text: i.reason }));
-    const omr = omrByPage.get(bundle.coverPageIndex) ?? null;
+    const omr = bundle.coverPageIndex === null ? null : (omrByPage.get(bundle.coverPageIndex) ?? null);
     let decision: OmrDecision | null = null;
-    if (!omr) reasons.push({ source: "omr", text: "cover was not measured" });
+    // A missing cover is already reported by the face checks (no_cover).
+    if (!omr) {
+      if (bundle.coverPageIndex !== null) reasons.push({ source: "omr", text: "cover was not measured" });
+    }
     else if (!omr.ok) reasons.push({ source: "omr", text: omr.reason });
     else {
       decision = decideId(omr.fills, thresholds);

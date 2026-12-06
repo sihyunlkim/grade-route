@@ -34,6 +34,15 @@ describe("generatePacket", () => {
     expect((await PDFDocument.load(res.pdf)).getPageCount()).toBe(6);
   });
 
+  it("makes numbered copies, each a full set", async () => {
+    const original = await fakeOriginal([[595, 842], [595, 842], [595, 842]]);
+    const res = await generatePacket({ examName: "FAKE", examCode: "E2222", originalPdf: original, fontBytes, duplex: true, copies: 3 });
+    expect(res.sets).toBe(3);
+    expect(res.totalFaces).toBe(4);
+    expect(res.physicalFaces).toBe(18);
+    expect((await PDFDocument.load(res.pdf)).getPageCount()).toBe(18);
+  });
+
   it("can make a cover-only packet", async () => {
     const res = await generatePacket({ examName: "FAKE", examCode: "E2222", fontBytes });
     expect(res.totalFaces).toBe(1);

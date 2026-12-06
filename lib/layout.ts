@@ -24,6 +24,8 @@ export const COVER = {
   /** Alignment marks: four filled squares, inset from each corner. */
   alignmentMark: { sizeMm: 8, insetMm: 10 },
   qr: { xMm: 163, yMm: 22, sizeMm: 25 },
+  /** "사본 007" under the cover QR, only with numbered copies (for humans). */
+  copyLabel: { xMm: 166, yMm: 53, fontSizePt: 9 },
   examName: { xMm: 22, yMm: 32, fontSizePt: 16 },
   nameField: {
     label: { xMm: 22, yMm: 46, fontSizePt: 12 },
