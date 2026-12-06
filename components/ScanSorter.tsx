@@ -12,7 +12,8 @@ import { fillsCsv, summarizeFills } from "@/lib/omr/debug";
 import type { OmrResult } from "@/lib/omr/measure";
 import { OMR_THRESHOLDS } from "@/lib/omr/thresholds";
 import { ReviewItem, buildReview, resolveStudent } from "@/lib/review";
-import { Student, missingStudents, parseRoster } from "@/lib/roster";
+import { Student, missingStudents, parseRoster, studentLabel } from "@/lib/roster";
+import { useSavedRoster } from "@/lib/roster-store";
 import type { ReadFace, ReadProgress } from "@/lib/scan/read-scan";
 
 interface Result {
@@ -30,6 +31,7 @@ interface Result {
 export default function ScanSorter() {
   const [file, setFile] = useState<File | null>(null);
   const [rosterFile, setRosterFile] = useState<File | null>(null);
+  const saved = useSavedRoster();
   const [expectedCode, setExpectedCode] = useState("");
   const [examName, setExamName] = useState("");
   const [qrCorner, setQrCorner] = useState<QrCorner>(DEFAULT_QR_CORNER);
@@ -39,11 +41,11 @@ export default function ScanSorter() {
 
   async function onRun(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || !rosterFile) return;
+    if (!file || (!rosterFile && saved.students.length === 0)) return;
     setError(null);
     setResult(null);
     try {
-      const rosterParse = parseRoster(await rosterFile.text());
+      const rosterParse = rosterFile ? parseRoster(await rosterFile.text()) : { students: saved.students, errors: [] };
       if (rosterParse.errors.length > 0) throw new Error(`roster: ${rosterParse.errors.join("; ")}`);
       setProgress({ done: 0, total: 0 });
       const { readScan } = await import("@/lib/scan/read-scan");
@@ -71,7 +73,10 @@ export default function ScanSorter() {
           <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <label style={field}>
-          <span style={{ fontWeight: 600 }}>명단 CSV</span>
+          <span style={{ fontWeight: 600 }}>명단</span>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>
+            {saved.students.length > 0 ? `저장된 명단 ${saved.students.length}명 사용 (아래 CSV를 고르면 그걸 대신 씀)` : "저장된 명단 없음: CSV를 고르거나 ‘학생 명단’에서 만드세요"}
+          </span>
           <input type="file" accept=".csv,text/csv" onChange={(e) => setRosterFile(e.target.files?.[0] ?? null)} />
         </label>
         <label style={field}>
@@ -90,7 +95,7 @@ export default function ScanSorter() {
           <span style={{ fontWeight: 600 }}>시험 코드 (선택)</span>
           <input value={expectedCode} onChange={(e) => setExpectedCode(e.target.value)} placeholder="비우면 가장 많은 코드" style={input} />
         </label>
-        <button type="submit" disabled={!file || !rosterFile || progress !== null} style={primaryButton}>
+        <button type="submit" disabled={!file || (!rosterFile && saved.students.length === 0) || progress !== null} style={primaryButton}>
           {progress ? `읽는 중… ${progress.done}/${progress.total || "?"}` : "분류하기"}
         </button>
       </form>
@@ -152,7 +157,7 @@ function Results({ result }: { result: Result }) {
       {missing.length > 0 && (
         <section style={{ ...card, borderColor: "#e0a000" }}>
           <h2 style={h2}>누락: 명단에 있는데 묶음이 없는 학생</h2>
-          <p style={{ margin: "8px 0 0" }}>{missing.map((s) => `${s.id} ${s.name}`).join(", ")}</p>
+          <p style={{ margin: "8px 0 0" }}>{missing.map((s) => studentLabel(s, roster)).join(", ")}</p>
         </section>
       )}
 
@@ -363,7 +368,7 @@ function ReviewCard(props: {
               <option value="">{ready ? `읽은 번호 그대로 (${item.readId})` : "— 표지를 보고 학생을 고르세요 —"}</option>
               {roster.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.id} {s.name} ({s.chatRoom})
+                  {studentLabel(s, roster)}{s.chatRoom ? ` · ${s.chatRoom}` : ""}
                 </option>
               ))}
             </select>

@@ -53,7 +53,8 @@ npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill 
 - `lib/generate-packet.ts`: builds the printable packet with pdf-lib.
 - `lib/bundle.ts`: step 2 core. QR texts -> per-student bundles + issues with reasons.
 - `lib/omr/`: alignment marks (Otsu + connected components), homography, bubble fill ratios, ID decision rules, unset thresholds.
-- `lib/roster.ts`, `lib/review.ts`: roster CSV, roster rules, per-bundle review items and the export gate.
+- `lib/roster.ts`, `lib/review.ts`: roster CSV (header-based), roster rules, per-bundle review items and the export gate.
+- `lib/roster-store.ts`, `components/RosterEditor.tsx`, `/students`: in-app student list saved in this browser's localStorage only (CSV import/export, clear button).
 - `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate + what goes in each student's PDF; builds it with pdf-lib.
 - `lib/google/`, `lib/deliver.ts`: Google sign-in (token model, no secret), minimal Drive client, upload into `GradeRoute/<id>_<name>/`.
 - `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.

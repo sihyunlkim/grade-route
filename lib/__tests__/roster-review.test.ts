@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { groupFaces } from "../bundle";
 import type { OmrResult } from "../omr/measure";
 import { buildReview, canExport, resolveStudent } from "../review";
-import { missingStudents, parseRoster, rosterIssues } from "../roster";
+import { missingStudents, parseRoster, rosterIssues, rosterToCsv, studentErrors, studentLabel } from "../roster";
 
 const CSV = `번호,이름,학부모 이메일,카톡방 이름
 101,김민준,p1@example.com,김민준 영어
@@ -15,7 +15,36 @@ describe("parseRoster", () => {
   it("reads the SPEC format with a header", () => {
     const r = parseRoster(CSV);
     expect(r.errors).toEqual([]);
-    expect(r.students[1]).toEqual({ id: "102", name: "김민준", parentEmail: "p2@example.com", chatRoom: "김민준(B) 영어" });
+    expect(r.students[1]).toEqual({ id: "102", name: "김민준", school: "", grade: "", parentEmail: "p2@example.com", chatRoom: "김민준(B) 영어" });
+  });
+
+  it("reads columns by header name, in any order", () => {
+    const r = parseRoster("이름,학년,번호,학교,학부모 이메일\n김민준,3,101,가짜중,a@example.com");
+    expect(r.students[0]).toMatchObject({ id: "101", name: "김민준", grade: "3", school: "가짜중", parentEmail: "a@example.com", chatRoom: "" });
+  });
+
+  it("handles quoted fields and round-trips through CSV", () => {
+    const students = [{ id: "101", name: "김민준", school: "가짜중", grade: "2", parentEmail: "a@example.com", chatRoom: '김민준, 영어 "A"' }];
+    expect(parseRoster(rosterToCsv(students)).students).toEqual(students);
+  });
+
+  it("needs id and name headers", () => {
+    expect(parseRoster("학교,학년\n가짜중,2").errors).toHaveLength(1);
+  });
+
+  it("validates rows", () => {
+    const a = { id: "101", name: "", school: "", grade: "", parentEmail: "nope", chatRoom: "" };
+    const b = { ...a, name: "B", parentEmail: "" };
+    expect(studentErrors(a, [a, b])).toHaveLength(3);
+    expect(studentErrors({ ...b, id: "1O2" }, [b])).toHaveLength(1);
+  });
+
+  it("labels same-name students with school and grade", () => {
+    const x = { id: "101", name: "김민준", school: "가짜중", grade: "2", parentEmail: "", chatRoom: "" };
+    const y = { ...x, id: "102", school: "나무중", grade: "3" };
+    const z = { ...x, id: "103", name: "이서연" };
+    expect(studentLabel(x, [x, y, z])).toBe("101 김민준 (가짜중 2학년)");
+    expect(studentLabel(z, [x, y, z])).toBe("103 이서연");
   });
 
   it("reports bad and duplicate IDs", () => {

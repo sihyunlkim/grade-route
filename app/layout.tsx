@@ -16,6 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <strong>GradeRoute</strong>
             <Link href="/">1. 양식 만들기</Link>
             <Link href="/sort">2. 스캔 분류</Link>
+            <Link href="/students">학생 명단</Link>
           </nav>
         </header>
         {children}
