@@ -20,14 +20,24 @@ export interface StudentExport {
   unknownOrientation: number[];
 }
 
+/** A bundle left out of this export, with the reason shown on screen. */
+export interface HeldBundle {
+  bundleIndex: number;
+  reason: string;
+}
+
 export type ExportPlan =
-  | { ok: true; exports: StudentExport[] }
+  | { ok: true; exports: StudentExport[]; held: HeldBundle[] }
   | { ok: false; reasons: string[] };
 
 /**
- * Decides what goes into each student's PDF. Refuses (with reasons) unless
- * every bundle has exactly one student and no student has two bundles: the
- * export gate from DECISIONS.md, enforced here and not only in the UI.
+ * Decides what goes into each student's PDF. Bundles with exactly one
+ * student (from the OMR or picked by a person) are exported; every other
+ * bundle is held back with a reason: no student yet, a student claimed by
+ * more than one bundle (all of them are held, none is picked), or a student
+ * not in the roster. Held bundles never leave, so the gate from DECISIONS.md
+ * is enforced here and not only in the UI. Refuses outright only when nothing
+ * can be named (empty exam name).
  */
 export function planExports(
   items: ReviewItem[],
@@ -36,19 +46,23 @@ export function planExports(
   faces: FacePosition[],
   opts: { examName: string; includeCover: boolean; qrCorner: QrCorner },
 ): ExportPlan {
-  const reasons: string[] = [];
+  if (!opts.examName.trim()) return { ok: false, reasons: ["exam name is empty"] };
+  const held: HeldBundle[] = [];
   const byId = new Map<string, number[]>();
   for (const it of items) {
     const id = resolveStudent(it, choices[it.bundle.index]);
-    if (!id) reasons.push(`bundle #${it.bundle.index} has no student yet`);
+    if (!id) held.push({ bundleIndex: it.bundle.index, reason: "no student chosen yet" });
     else byId.set(id, [...(byId.get(id) ?? []), it.bundle.index]);
   }
-  for (const [id, bs] of byId) if (bs.length > 1) reasons.push(`student ${id} is assigned to bundles ${bs.map((b) => `#${b}`).join(", ")}`);
-  for (const id of byId.keys()) if (!roster.some((s) => s.id === id)) reasons.push(`student ${id} is not in the roster`);
-  if (!opts.examName.trim()) reasons.push("exam name is empty");
-  if (reasons.length > 0) return { ok: false, reasons };
+  const ready = new Set<number>();
+  for (const [id, bs] of byId) {
+    if (bs.length > 1) for (const b of bs) held.push({ bundleIndex: b, reason: `student ${id} is also assigned to bundle ${bs.filter((x) => x !== b).map((x) => `#${x}`).join(", ")}` });
+    else if (!roster.some((s) => s.id === id)) held.push({ bundleIndex: bs[0], reason: `student ${id} is not in the roster` });
+    else ready.add(bs[0]);
+  }
+  held.sort((a, b) => a.bundleIndex - b.bundleIndex);
 
-  const exports = items.map((it) => {
+  const exports = items.filter((it) => ready.has(it.bundle.index)).map((it) => {
     const student = roster.find((s) => s.id === resolveStudent(it, choices[it.bundle.index]))!;
     const unknownOrientation: number[] = [];
     const pages = it.bundle.orderedPageIndices
@@ -68,5 +82,5 @@ export function planExports(
       unknownOrientation,
     };
   });
-  return { ok: true, exports };
+  return { ok: true, exports, held };
 }

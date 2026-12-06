@@ -85,16 +85,33 @@ describe("planExports", () => {
     expect(plan.ok && plan.exports[0].pages.map((p) => p.pageIndex)).toEqual([1]);
   });
 
-  it("refuses while a bundle has no student", () => {
+  it("exports ready bundles and holds the one with no student", () => {
     const held = buildReview(grouped, new Map([[0, omr("101")], [2, omr("102")]]), roster, null);
-    const plan = planExports(held, {}, roster, faces, opts);
-    expect(plan).toEqual({ ok: false, reasons: ["bundle #1 has no student yet", "bundle #2 has no student yet"] });
-    expect(planExports(held, { 1: "101", 2: "102" }, roster, faces, opts).ok).toBe(true);
+    const plan = planExports(held, { 2: "102" }, roster, faces, opts);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.exports.map((e) => e.student.id)).toEqual(["102"]);
+    expect(plan.held).toEqual([{ bundleIndex: 1, reason: "no student chosen yet" }]);
+    const all = planExports(held, { 1: "101", 2: "102" }, roster, faces, opts);
+    expect(all.ok && all.held).toEqual([]);
   });
 
-  it("refuses one student on two bundles", () => {
+  it("holds every bundle of a student assigned twice, picks none", () => {
     const plan = planExports(items, { 2: "101" }, roster, faces, opts);
-    expect(plan.ok).toBe(false);
-    if (!plan.ok) expect(plan.reasons[0]).toContain("student 101 is assigned to bundles #1, #2");
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.exports).toEqual([]);
+    expect(plan.held.map((h) => h.bundleIndex)).toEqual([1, 2]);
+    expect(plan.held[0].reason).toContain("student 101 is also assigned to bundle #2");
+  });
+
+  it("holds a student who is not in the roster", () => {
+    const plan = planExports(items, { 2: "999" }, roster, faces, opts);
+    expect(plan.ok && plan.held).toEqual([{ bundleIndex: 2, reason: "student 999 is not in the roster" }]);
+    expect(plan.ok && plan.exports.map((e) => e.student.id)).toEqual(["101"]);
+  });
+
+  it("refuses with no exam name", () => {
+    expect(planExports(items, {}, roster, faces, { ...opts, examName: " " })).toEqual({ ok: false, reasons: ["exam name is empty"] });
   });
 });

@@ -120,7 +120,7 @@ function Results({ result }: { result: Result }) {
   const missing = missingStudents(resolved.values(), roster);
   const unresolved = items.filter((it) => !resolved.get(it.bundle.index)).length;
   const [outsideAck, setOutsideAck] = useState(false);
-  const exportable = unresolved === 0 && conflicts.size === 0 && (grouped.issues.length === 0 || outsideAck);
+  const exportable = grouped.issues.length === 0 || outsideAck;
   const review = items.filter((it) => it.status === "needs_review").length;
 
   return (
@@ -141,16 +141,16 @@ function Results({ result }: { result: Result }) {
             OMR 기준값(FILL_THRESHOLD, MARGIN)이 아직 정해지지 않아 모든 묶음이 확인 필요입니다. 아래 “OMR 측정값”으로 기준값을 정합니다.
           </p>
         )}
-        <p style={{ margin: "12px 0 0", fontWeight: 600, color: exportable ? "#1e7b34" : "#b00020" }}>
-          {exportable
-            ? "모든 묶음의 학생이 정해졌습니다. 4단계에서 학생별 PDF로 내보낼 수 있습니다."
-            : `내보내기 잠김: ${[
+        <p style={{ margin: "12px 0 0", fontWeight: 600, color: unresolved + conflicts.size === 0 ? "#1e7b34" : "#b06000" }}>
+          {unresolved + conflicts.size === 0
+            ? "모든 묶음의 학생이 정해졌습니다."
+            : `준비된 학생만 내보냅니다. 제외: ${[
                 unresolved > 0 && `학생 미확정 ${unresolved}묶음`,
                 conflicts.size > 0 && `같은 학생이 여러 묶음에 배정 ${conflicts.size}건`,
-                grouped.issues.length > 0 && !outsideAck && `묶음 밖 문제 ${grouped.issues.length}건 확인 안 함`,
               ]
                 .filter(Boolean)
                 .join(", ")}`}
+          {!exportable && ` · 내보내기 잠김: 묶음 밖 문제 ${grouped.issues.length}건 확인 안 함`}
         </p>
       </section>
 
@@ -188,7 +188,7 @@ function Results({ result }: { result: Result }) {
         />
       ))}
 
-      <ExportPanel result={result} choices={choices} locked={!exportable} />
+      <ExportPanel key={JSON.stringify(choices)} result={result} choices={choices} locked={!exportable} />
 
       <OmrDebug faces={faces} />
 
@@ -273,9 +273,19 @@ function ExportPanel({ result, choices, locked }: { result: Result; choices: Rec
           )}
         </div>
       ) : (
-        <button type="button" onClick={onBuild} disabled={busy} style={primaryButton}>
-          {busy ? "만드는 중…" : `${plan.exports.length}명 PDF 만들기`}
-        </button>
+        <>
+          {plan.held.length > 0 && (
+            <div style={{ color: "#b06000", marginBottom: 12 }}>
+              이번 내보내기에서 제외 ({plan.held.length}묶음, 학생을 정하면 다시 만들 수 있음)
+              <ul style={{ margin: "6px 0 0" }}>
+                {plan.held.map((h) => <li key={h.bundleIndex}>묶음 {h.bundleIndex}: {h.reason}</li>)}
+              </ul>
+            </div>
+          )}
+          <button type="button" onClick={onBuild} disabled={busy || plan.exports.length === 0} style={primaryButton}>
+            {busy ? "만드는 중…" : `${plan.exports.length}명 PDF 만들기`}
+          </button>
+        </>
       )}
       {built && !locked && (
         <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
