@@ -18,9 +18,9 @@ mixed together are then caught exactly. Leave it empty for the original one-shar
 
 - [x] Step 1: sheet generator (cover page + page QR stamping)
 - [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
-- [x] Step 3: OMR read + review screen (thresholds 0.15 / 0.15, provisional)
+- [x] Step 3: OMR read + review screen (thresholds 0.15 / 0.15, checked on 3 hand-filled batches incl. a real double mark)
 - [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
-- [x] Step 5: Google sign-in + Drive upload (sharing: pending decision)
+- [x] Step 5: Google sign-in + Drive upload (tested with a real account) + sharing with the parent's account, link fallback
 - [ ] Step 6: email notification + KakaoTalk notice copy
 - [ ] Step 7: experiment and results
 

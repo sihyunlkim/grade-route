@@ -27,3 +27,31 @@ export async function uploadStudentPdf(
   const file = await drive.upsertPdf(folder.id, fileName, bytes);
   return { folderId: folder.id, folderLink: folder.webViewLink, fileId: file.id, fileLink: file.webViewLink, replaced: file.replaced };
 }
+
+export type ShareResult =
+  | { mode: "account"; email: string }
+  | { mode: "link"; reason: string }
+  | { mode: "none"; reason: string };
+
+/**
+ * Sharing rule (DECISIONS.md, 2026-12-06): give the parent's Google account
+ * read access to the student's folder. If Drive refuses (for example the
+ * address is not a Google account), share that one folder by link instead,
+ * so the parent still gets it. No parent email: nothing is shared.
+ */
+export async function shareFolderWithParent(
+  drive: Pick<DriveClient, "shareWithUser" | "shareWithLink">,
+  folderId: string,
+  parentEmail: string,
+): Promise<ShareResult> {
+  const email = parentEmail.trim();
+  if (!email) return { mode: "none", reason: "no parent email in the roster" };
+  try {
+    await drive.shareWithUser(folderId, email);
+    return { mode: "account", email };
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    await drive.shareWithLink(folderId);
+    return { mode: "link", reason: `account share failed (${reason})` };
+  }
+}

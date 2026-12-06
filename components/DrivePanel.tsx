@@ -1,6 +1,6 @@
 "use client";
 
-import { ROOT_FOLDER, UploadResult, studentFolderName, uploadStudentPdf } from "@/lib/deliver";
+import { ROOT_FOLDER, ShareResult, UploadResult, shareFolderWithParent, studentFolderName, uploadStudentPdf } from "@/lib/deliver";
 import { DriveClient } from "@/lib/google/drive";
 import { connectGoogle, currentToken } from "@/lib/google/session";
 import type { Built } from "./ScanSorter";
@@ -9,7 +9,7 @@ import { Bubble, Status } from "./ui";
 export type UploadStatus =
   | { state: "waiting" }
   | { state: "uploading" }
-  | { state: "done"; result: UploadResult }
+  | { state: "done"; result: UploadResult; share?: ShareResult; shareError?: string }
   | { state: "error"; message: string };
 
 /**
@@ -19,6 +19,7 @@ export type UploadStatus =
 export async function uploadAll(
   built: Built[],
   onStatus: (fileName: string, s: UploadStatus) => void,
+  opts: { shareWithParents: boolean },
 ): Promise<void> {
   const token = currentToken() ?? (await connectGoogle());
   const drive = new DriveClient(token.token);
@@ -27,11 +28,29 @@ export async function uploadAll(
   for (const b of built) {
     onStatus(b.fileName, { state: "uploading" });
     try {
-      onStatus(b.fileName, { state: "done", result: await uploadStudentPdf(drive, b.student, b.fileName, b.bytes, root.id) });
+      const result = await uploadStudentPdf(drive, b.student, b.fileName, b.bytes, root.id);
+      let share: ShareResult | undefined;
+      let shareError: string | undefined;
+      if (opts.shareWithParents) {
+        try {
+          share = await shareFolderWithParent(drive, result.folderId, b.student.parentEmail);
+        } catch (e) {
+          shareError = e instanceof Error ? e.message : String(e);
+        }
+      }
+      onStatus(b.fileName, { state: "done", result, share, shareError });
     } catch (e) {
       onStatus(b.fileName, { state: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
+}
+
+function ShareNote({ st }: { st: Extract<UploadStatus, { state: "done" }> }) {
+  if (st.shareError) return <span className="note warn" title={st.shareError}>공유 실패</span>;
+  if (!st.share) return null;
+  const label = { account: "학부모 계정 공유", link: "링크 공유", none: "공유 안 함" }[st.share.mode];
+  const title = st.share.mode === "account" ? st.share.email : st.share.reason;
+  return <span className={`note${st.share.mode === "none" ? " warn" : ""}`} title={title}>{label}</span>;
 }
 
 /** Per-student upload list, as in the "Google Drive에 올리는 중" design state. */
@@ -65,6 +84,7 @@ export function UploadList({ built, status }: { built: Built[]; status: Record<s
                   <Status kind="ready">업로드 완료</Status>
                 )
               )}
+              {st.state === "done" && <ShareNote st={st} />}
               {st.state === "uploading" && <Status kind="muted">올리는 중</Status>}
               {st.state === "waiting" && <Status kind="muted">대기 중</Status>}
               {st.state === "error" && <span className="status status-review" title={st.message}>실패</span>}
