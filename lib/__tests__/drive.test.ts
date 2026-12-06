@@ -74,7 +74,7 @@ describe("Drive client", () => {
     const original = globalThis.fetch;
     let seenThis: unknown = "unset";
     globalThis.fetch = function (this: unknown) {
-      seenThis = this;
+      seenThis = this; // eslint-disable-line @typescript-eslint/no-this-alias -- the receiver is what this test checks
       return Promise.resolve(new Response(JSON.stringify({ files: [] })));
     } as typeof fetch;
     try {
