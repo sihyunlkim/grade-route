@@ -11,7 +11,7 @@ and `DECISIONS.md` for the decisions made along the way.
 
 - [x] Step 1: sheet generator (cover page + page QR stamping)
 - [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
-- [x] Step 3: OMR read + review screen (thresholds still to be set from hand-filled scans)
+- [x] Step 3: OMR read + review screen (thresholds 0.15 / 0.15, provisional)
 - [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
 - [ ] Step 5: Google sign-in + Drive upload
 - [ ] Step 6: email notification + KakaoTalk notice copy

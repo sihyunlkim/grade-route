@@ -1,8 +1,9 @@
 /**
- * OMR decision thresholds (DECISIONS.md). Deliberately unset: they will be
- * chosen between the largest empty-bubble value and the smallest filled-bubble
- * value measured on hand-filled test scans. While null, every cover goes to
- * review.
+ * OMR decision thresholds (DECISIONS.md, 2026-12-06, provisional).
+ * Measured on 5 hand-filled covers (test-data/fake_omr_fills_2026-12-06.csv):
+ * max empty bubble 0.000, faintest filled bubble 0.275, smallest gap 0.275.
+ * Both values sit inside that range. Re-check once erasure and double-mark
+ * sheets are scanned. Set to null to send every cover to review again.
  */
 export interface OmrThresholds {
   /** The darkest bubble in a column must reach this fill ratio. */
@@ -11,4 +12,4 @@ export interface OmrThresholds {
   margin: number;
 }
 
-export const OMR_THRESHOLDS: OmrThresholds | null = null;
+export const OMR_THRESHOLDS: OmrThresholds | null = { fillThreshold: 0.15, margin: 0.15 };

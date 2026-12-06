@@ -16,10 +16,17 @@ const [file, dpi = "150"] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "sort-"));
 execFileSync("pdftoppm", ["-r", dpi, "-png", file, join(dir, "p")]);
 const t0 = performance.now();
-const faces: ScannedFace[] = readdirSync(dir).sort().map((name, pageIndex) => {
+const faces: ScannedFace[] = readdirSync(dir).filter((n) => n.startsWith("p")).sort().map((name, pageIndex) => {
   const png = PNG.sync.read(readFileSync(join(dir, name)));
   const img = { data: new Uint8ClampedArray(png.data), width: png.width, height: png.height };
-  const hit = findQr(img);
+  let hit = findQr(img);
+  if (!hit) {
+    // Same 300 dpi retry as the browser (lib/scan/read-scan.ts).
+    const base = join(dir, `retry-${pageIndex}`);
+    execFileSync("pdftoppm", ["-r", "300", "-f", String(pageIndex + 1), "-l", String(pageIndex + 1), "-singlefile", "-png", file, base]);
+    const big = PNG.sync.read(readFileSync(`${base}.png`));
+    hit = findQr({ data: new Uint8ClampedArray(big.data), width: big.width, height: big.height });
+  }
   return { pageIndex, qrText: hit?.text ?? null, inkRatio: hit ? undefined : inkRatio(img) };
 });
 const ms = performance.now() - t0;

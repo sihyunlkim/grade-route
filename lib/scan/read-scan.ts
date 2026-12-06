@@ -15,11 +15,16 @@ const REVIEW_CROP_WIDTH = 300;
 
 /** 150 dpi: a 14 mm page QR is ~83 px, about 4 px per module. */
 export const SCAN_DPI = 150;
+/**
+ * Faces with no QR at 150 dpi are rendered once more at 300 dpi before being
+ * called blank: a skewed, resampled scan can lose a 14 mm QR at 150 dpi.
+ */
+export const RETRY_DPI = 300;
 const THUMB_WIDTH = 160;
 
 export interface ReadFace extends ScannedFace {
   thumbnail: string;
-  where?: "corner" | "full page";
+  where?: "corner" | "full page" | "corner (300 dpi)" | "full page (300 dpi)";
   /** QR centre and rendered size in pixels, to tell upside-down faces. */
   qrCenter?: { x: number; y: number };
   width: number;
@@ -59,7 +64,24 @@ export async function readScan(
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const hit = findQr(img);
+      let hit: { text: string; center: { x: number; y: number }; where: ReadFace["where"] } | null = findQr(img);
+      if (!hit) {
+        const big = document.createElement("canvas");
+        const bigViewport = page.getViewport({ scale: RETRY_DPI / 72 });
+        big.width = Math.round(bigViewport.width);
+        big.height = Math.round(bigViewport.height);
+        const bigCtx = big.getContext("2d", { willReadFrequently: true })!;
+        bigCtx.fillStyle = "white";
+        bigCtx.fillRect(0, 0, big.width, big.height);
+        await page.render({ canvas: big, canvasContext: bigCtx, viewport: bigViewport }).promise;
+        const retry = findQr(bigCtx.getImageData(0, 0, big.width, big.height));
+        if (retry) {
+          // Report the centre in 150 dpi pixels like every other face.
+          const k = SCAN_DPI / RETRY_DPI;
+          hit = { text: retry.text, center: { x: retry.center.x * k, y: retry.center.y * k }, where: `${retry.where} (300 dpi)` };
+        }
+        big.width = big.height = 0;
+      }
 
       thumb.width = THUMB_WIDTH;
       thumb.height = Math.round((THUMB_WIDTH * canvas.height) / canvas.width);
