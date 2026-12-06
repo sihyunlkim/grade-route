@@ -39,4 +39,15 @@ describe("OMR thresholds on measured hand-filled covers", () => {
     });
     expect(ids).toEqual(["012", "101", "102", "027", "103", "104", "105", "106", "107", "201", "202", "203"]);
   });
+
+  it("sends the real double mark in the third batch to review and reads the rest", () => {
+    const covers = load("test-data/fake_omr_fills_2026-12-06_c.csv");
+    const out = [...covers].map(([cover, fills]) => {
+      const d = decideId(fills, OMR_THRESHOLDS);
+      return [cover, d.status === "ok" ? d.id : d.status, d.columns[1].darkestDigit] as const;
+    });
+    // p.1: tens 1 and 5 both filled (1.000 vs 0.989), never auto-picked.
+    expect(out[0]).toEqual(["p.1", "needs_review", 1]);
+    expect(out.slice(1).map(([, id]) => id)).toEqual(["101", "102", "027", "103", "104", "105", "106", "107", "201", "202", "203"]);
+  });
 });
