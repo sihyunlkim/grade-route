@@ -1,18 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import { Bundle, GroupResult, Issue, groupFaces } from "@/lib/bundle";
+import { useMemo, useState } from "react";
+import { GroupResult, Issue, groupFaces } from "@/lib/bundle";
+import { readColumns } from "@/lib/omr/decide";
+import { fillsCsv, summarizeFills } from "@/lib/omr/debug";
+import type { OmrResult } from "@/lib/omr/measure";
+import { OMR_THRESHOLDS } from "@/lib/omr/thresholds";
+import { ReviewItem, buildReview, resolveStudent } from "@/lib/review";
+import { Student, missingStudents, parseRoster } from "@/lib/roster";
 import type { ReadFace, ReadProgress } from "@/lib/scan/read-scan";
 
 interface Result {
   fileName: string;
   faces: ReadFace[];
   grouped: GroupResult;
+  roster: Student[];
+  items: ReviewItem[];
   seconds: number;
 }
 
 export default function ScanSorter() {
   const [file, setFile] = useState<File | null>(null);
+  const [rosterFile, setRosterFile] = useState<File | null>(null);
   const [expectedCode, setExpectedCode] = useState("");
   const [progress, setProgress] = useState<ReadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,16 +29,21 @@ export default function ScanSorter() {
 
   async function onRun(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || !rosterFile) return;
     setError(null);
     setResult(null);
-    setProgress({ done: 0, total: 0 });
     try {
+      const rosterParse = parseRoster(await rosterFile.text());
+      if (rosterParse.errors.length > 0) throw new Error(`roster: ${rosterParse.errors.join("; ")}`);
+      setProgress({ done: 0, total: 0 });
       const { readScan } = await import("@/lib/scan/read-scan");
       const t0 = performance.now();
       const faces = await readScan(await file.arrayBuffer(), setProgress);
       const grouped = groupFaces(faces, expectedCode.trim().toUpperCase() || undefined);
-      setResult({ fileName: file.name, faces, grouped, seconds: (performance.now() - t0) / 1000 });
+      const omrByPage = new Map<number, OmrResult>();
+      for (const f of faces) if (f.omr) omrByPage.set(f.pageIndex, f.omr);
+      const items = buildReview(grouped, omrByPage, rosterParse.students, OMR_THRESHOLDS);
+      setResult({ fileName: file.name, faces, grouped, roster: rosterParse.students, items, seconds: (performance.now() - t0) / 1000 });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -40,34 +54,44 @@ export default function ScanSorter() {
   return (
     <div style={{ display: "grid", gap: 24, marginTop: 24 }}>
       <form onSubmit={onRun} style={{ display: "flex", gap: 16, alignItems: "end", flexWrap: "wrap" }}>
-        <label style={{ display: "grid", gap: 6 }}>
+        <label style={field}>
           <span style={{ fontWeight: 600 }}>스캔 PDF</span>
           <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
-        <label style={{ display: "grid", gap: 6 }}>
-          <span style={{ fontWeight: 600 }}>시험 코드 (선택)</span>
-          <input
-            value={expectedCode}
-            onChange={(e) => setExpectedCode(e.target.value)}
-            placeholder="비우면 가장 많은 코드"
-            style={{ padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, font: "inherit", fontFamily: "monospace" }}
-          />
+        <label style={field}>
+          <span style={{ fontWeight: 600 }}>명단 CSV</span>
+          <input type="file" accept=".csv,text/csv" onChange={(e) => setRosterFile(e.target.files?.[0] ?? null)} />
         </label>
-        <button type="submit" disabled={!file || progress !== null} style={primaryButton}>
+        <label style={field}>
+          <span style={{ fontWeight: 600 }}>시험 코드 (선택)</span>
+          <input value={expectedCode} onChange={(e) => setExpectedCode(e.target.value)} placeholder="비우면 가장 많은 코드" style={input} />
+        </label>
+        <button type="submit" disabled={!file || !rosterFile || progress !== null} style={primaryButton}>
           {progress ? `읽는 중… ${progress.done}/${progress.total || "?"}` : "분류하기"}
         </button>
       </form>
 
       {error && <p style={{ color: "#b00020", margin: 0 }}>오류: {error}</p>}
-      {result && <Results result={result} />}
+      {result && <Results key={result.fileName + result.seconds} result={result} />}
     </div>
   );
 }
 
 function Results({ result }: { result: Result }) {
-  const { grouped, faces } = result;
+  const { grouped, faces, items, roster } = result;
+  const [choices, setChoices] = useState<Record<number, string>>({});
   const thumb = (i: number) => faces[i].thumbnail;
-  const review = grouped.bundles.filter((b) => b.status === "needs_review").length;
+
+  const resolved = useMemo(() => new Map(items.map((it) => [it.bundle.index, resolveStudent(it, choices[it.bundle.index])])), [items, choices]);
+  const conflicts = useMemo(() => {
+    const byId = new Map<string, number[]>();
+    for (const [b, id] of resolved) if (id) byId.set(id, [...(byId.get(id) ?? []), b]);
+    return new Map([...byId].filter(([, bs]) => bs.length > 1));
+  }, [resolved]);
+  const missing = missingStudents(resolved.values(), roster);
+  const unresolved = items.filter((it) => !resolved.get(it.bundle.index)).length;
+  const exportable = unresolved === 0 && conflicts.size === 0 && grouped.issues.length === 0;
+  const review = items.filter((it) => it.status === "needs_review").length;
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -76,13 +100,36 @@ function Results({ result }: { result: Result }) {
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 8 }}>
           <Stat label="시험 코드" value={grouped.examCode ?? "없음"} />
           <Stat label="스캔 면" value={faces.length} />
-          <Stat label="학생 묶음" value={grouped.bundles.length} />
-          <Stat label="확인 필요 묶음" value={review} warn={review > 0} />
-          <Stat label="묶음 밖 문제" value={grouped.issues.length} warn={grouped.issues.length > 0} />
-          <Stat label="빈 면 (건너뜀)" value={grouped.blankFaces.length} />
+          <Stat label="학생 묶음" value={items.length} />
+          <Stat label="확인 필요" value={review} warn={review > 0} />
+          <Stat label="학생 미확정" value={unresolved} warn={unresolved > 0} />
+          <Stat label="누락 (명단에만 있음)" value={missing.length} warn={missing.length > 0} />
           <Stat label="처리 시간" value={`${result.seconds.toFixed(1)}초`} />
         </div>
+        {OMR_THRESHOLDS === null && (
+          <p style={{ ...notice, marginBottom: 0 }}>
+            OMR 기준값(FILL_THRESHOLD, MARGIN)이 아직 정해지지 않아 모든 묶음이 확인 필요입니다. 아래 “OMR 측정값”으로 기준값을 정합니다.
+          </p>
+        )}
+        <p style={{ margin: "12px 0 0", fontWeight: 600, color: exportable ? "#1e7b34" : "#b00020" }}>
+          {exportable
+            ? "모든 묶음의 학생이 정해졌습니다. 4단계에서 학생별 PDF로 내보낼 수 있습니다."
+            : `내보내기 잠김: ${[
+                unresolved > 0 && `학생 미확정 ${unresolved}묶음`,
+                conflicts.size > 0 && `같은 학생이 여러 묶음에 배정 ${conflicts.size}건`,
+                grouped.issues.length > 0 && `묶음 밖 문제 ${grouped.issues.length}건`,
+              ]
+                .filter(Boolean)
+                .join(", ")}`}
+        </p>
       </section>
+
+      {missing.length > 0 && (
+        <section style={{ ...card, borderColor: "#e0a000" }}>
+          <h2 style={h2}>누락: 명단에 있는데 묶음이 없는 학생</h2>
+          <p style={{ margin: "8px 0 0" }}>{missing.map((s) => `${s.id} ${s.name}`).join(", ")}</p>
+        </section>
+      )}
 
       {grouped.issues.length > 0 && (
         <section style={{ ...card, borderColor: "#e0a000" }}>
@@ -91,9 +138,23 @@ function Results({ result }: { result: Result }) {
         </section>
       )}
 
-      {grouped.bundles.map((b) => (
-        <BundleCard key={b.index} bundle={b} thumb={thumb} />
+      {items.map((it) => (
+        <ReviewCard
+          key={it.bundle.index}
+          item={it}
+          cover={faces[it.bundle.coverPageIndex]}
+          roster={roster}
+          choice={choices[it.bundle.index]}
+          onChoose={(id) => setChoices((c) => ({ ...c, [it.bundle.index]: id }))}
+          conflictWith={(() => {
+            const id = resolved.get(it.bundle.index);
+            return id ? conflicts.get(id)?.filter((b) => b !== it.bundle.index) : undefined;
+          })()}
+          thumb={thumb}
+        />
       ))}
+
+      <OmrDebug faces={faces} />
 
       {grouped.blankFaces.length > 0 && (
         <section style={card}>
@@ -110,31 +171,158 @@ function Results({ result }: { result: Result }) {
   );
 }
 
-function BundleCard({ bundle, thumb }: { bundle: Bundle; thumb: (i: number) => string }) {
-  const ok = bundle.status === "ready";
+function ReviewCard(props: {
+  item: ReviewItem;
+  cover: ReadFace;
+  roster: Student[];
+  choice: string | undefined;
+  onChoose: (id: string) => void;
+  conflictWith: number[] | undefined;
+  thumb: (i: number) => string;
+}) {
+  const { item, cover, roster, choice, onChoose, conflictWith, thumb } = props;
+  const { bundle } = item;
+  const ready = item.status === "ready";
+  const student = resolveStudent(item, choice);
+  const name = roster.find((s) => s.id === student)?.name;
+  const omr = item.omr?.ok ? item.omr : null;
+
   return (
-    <section style={{ ...card, borderColor: ok ? "var(--border)" : "#d33" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <h2 style={h2}>묶음 {bundle.index}</h2>
-        <span style={{ ...badge, background: ok ? "#e6f4ea" : "#fde8e8", color: ok ? "#1e7b34" : "#b00020" }}>
-          {ok ? "준비됨" : "확인 필요"}
-        </span>
+    <section style={{ ...card, borderColor: ready ? "var(--border)" : "#d33" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+        <h2 style={h2}>
+          묶음 {bundle.index} {student ? `→ ${student} ${name ?? ""}` : ""}
+        </h2>
+        <span style={{ ...badge, ...(ready ? okBadge : reviewBadge) }}>{ready ? "준비됨" : choice ? "사람이 확인함" : "확인 필요"}</span>
       </div>
-      <p style={{ color: "var(--muted)", margin: "4px 0 12px" }}>
-        표지 p.{bundle.coverPageIndex + 1} · 전체 {bundle.totalFaces}면 · 학생 번호는 3단계(OMR)에서 읽습니다
-      </p>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {bundle.orderedPageIndices.map((p, i) => (
-          <Thumb key={p} src={thumb(p)} caption={`${faceOf(bundle, p) ?? i + 1}면 · p.${p + 1}`} />
+
+      <div style={{ display: "grid", gridTemplateColumns: "300px 1fr", gap: 16, marginTop: 12 }}>
+        <div>
+          {cover.coverCrop ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local data URL crop
+            <img src={cover.coverCrop} alt={`묶음 ${bundle.index} 표지`} width={300} style={{ border: "1px solid var(--border)", display: "block" }} />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail
+            <img src={cover.thumbnail} alt={`묶음 ${bundle.index} 표지`} width={160} style={{ border: "1px solid var(--border)" }} />
+          )}
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 0" }}>
+            표지 p.{bundle.coverPageIndex + 1}
+            {omr?.orientation === "upside-down" ? " · 거꾸로 스캔됨 (바로 세워 표시)" : ""}
+          </p>
+        </div>
+
+        <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+          <div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>OMR로 읽은 번호</div>
+            <div style={{ fontSize: 22, fontWeight: 600, fontFamily: "monospace" }}>
+              {item.readId ?? (omr ? readColumns(omr.fills).map(() => "?").join("") : "읽지 못함")}
+            </div>
+            {omr && <FillTable fills={omr.fills} />}
+          </div>
+
+          {item.reasons.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {item.reasons.map((r, i) => (
+                <li key={i}>
+                  <span style={{ ...badge, ...reviewBadge, marginRight: 6 }}>{SOURCE_LABEL[r.source]}</span>
+                  {r.text}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <label style={{ display: "grid", gap: 4, maxWidth: 360 }}>
+            <span style={{ fontWeight: 600 }}>{ready ? "학생 (바꿀 때만 선택)" : "학생 선택 (필수)"}</span>
+            <select value={choice ?? ""} onChange={(e) => onChoose(e.target.value)} style={input}>
+              <option value="">{ready ? `읽은 번호 그대로 (${item.readId})` : "— 표지를 보고 학생을 고르세요 —"}</option>
+              {roster.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id} {s.name} ({s.chatRoom})
+                </option>
+              ))}
+            </select>
+          </label>
+          {conflictWith && conflictWith.length > 0 && (
+            <p style={{ color: "#b00020", margin: 0 }}>이 학생은 묶음 {conflictWith.map((b) => `#${b}`).join(", ")}에도 배정되어 있습니다. 하나만 남겨야 내보낼 수 있습니다.</p>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+        {bundle.orderedPageIndices.map((p) => (
+          <Thumb key={p} src={thumb(p)} caption={`${faceOf(bundle.facePages, p)}면 · p.${p + 1}`} />
         ))}
       </div>
-      {bundle.issues.length > 0 && <IssueList issues={bundle.issues} thumb={thumb} />}
+      {bundle.issues.some((i) => i.severity === "info") && (
+        <IssueList issues={bundle.issues.filter((i) => i.severity === "info")} thumb={thumb} />
+      )}
     </section>
   );
 }
 
-function faceOf(bundle: Bundle, pageIndex: number): number | undefined {
-  for (const [face, pages] of Object.entries(bundle.facePages)) if (pages.includes(pageIndex)) return Number(face);
+function FillTable({ fills }: { fills: number[][] }) {
+  const cols = readColumns(fills);
+  return (
+    <table style={{ borderCollapse: "collapse", fontSize: 12, marginTop: 6, fontFamily: "monospace" }}>
+      <thead>
+        <tr>
+          <th />
+          {[...Array(10).keys()].map((d) => (
+            <th key={d} style={cell}>{d}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {fills.map((col, c) => (
+          <tr key={c}>
+            <th style={{ ...cell, textAlign: "left" }}>{["백", "십", "일"][c]}</th>
+            {col.map((v, d) => (
+              <td key={d} style={{ ...cell, background: `rgba(35, 87, 217, ${Math.min(1, v) * 0.6})`, fontWeight: d === cols[c].darkestDigit ? 700 : 400 }}>
+                {v.toFixed(2)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function OmrDebug({ faces }: { faces: ReadFace[] }) {
+  const covers = faces.filter((f) => f.omr);
+  const measured = covers.filter((f) => f.omr!.ok).map((f) => ({ label: `p.${f.pageIndex + 1}`, fills: (f.omr as Extract<OmrResult, { ok: true }>).fills }));
+  const summary = summarizeFills(measured.map((m) => m.fills));
+  const csvHref = `data:text/csv;charset=utf-8,${encodeURIComponent(fillsCsv(measured))}`;
+
+  return (
+    <details style={card}>
+      <summary style={{ fontWeight: 600, cursor: "pointer" }}>OMR 측정값 (기준값 정하기용)</summary>
+      <p style={{ color: "var(--muted)" }}>
+        채움 비율 = 원 안쪽의 평균 어두움. 0은 이 스캔의 종이색, 1은 이 스캔의 정렬 표식(인쇄된 검정)입니다.
+      </p>
+      {summary && (
+        <ul>
+          <li>칠한 칸으로 보이는 값 중 가장 연한 값 (min filled): <b>{summary.minDarkest.toFixed(3)}</b></li>
+          <li>나머지 칸 중 가장 진한 값 (max empty): <b>{summary.maxOther.toFixed(3)}</b></li>
+          <li>가장 작은 차이 (darkest − second): <b>{summary.minGap.toFixed(3)}</b></li>
+          <li style={{ color: "var(--muted)" }}>각 줄에 한 칸만 칠했다고 가정한 값입니다. 일부러 두 칸 칠하거나 비운 표지가 섞이면 아래 표를 직접 보세요.</li>
+        </ul>
+      )}
+      <a href={csvHref} download="omr_fills.csv">모든 칸 값 CSV로 받기</a>
+      <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
+        {covers.map((f) => (
+          <div key={f.pageIndex}>
+            <strong>p.{f.pageIndex + 1}</strong>{" "}
+            {f.omr!.ok ? <FillTable fills={f.omr!.fills} /> : <span style={{ color: "#b00020" }}>측정 실패: {f.omr!.reason}</span>}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function faceOf(facePages: Record<number, number[]>, pageIndex: number): number | undefined {
+  for (const [face, pages] of Object.entries(facePages)) if (pages.includes(pageIndex)) return Number(face);
 }
 
 function IssueList({ issues, thumb }: { issues: Issue[]; thumb: (i: number) => string }) {
@@ -142,9 +330,7 @@ function IssueList({ issues, thumb }: { issues: Issue[]; thumb: (i: number) => s
     <ul style={{ margin: "12px 0 0", paddingLeft: 18, display: "grid", gap: 8 }}>
       {issues.map((issue, i) => (
         <li key={i}>
-          <span style={{ ...badge, marginRight: 8, background: issue.severity === "review" ? "#fde8e8" : "#eef2fb", color: issue.severity === "review" ? "#b00020" : "#2357d9" }}>
-            {ISSUE_LABEL[issue.code]}
-          </span>
+          <span style={{ ...badge, marginRight: 8, ...(issue.severity === "review" ? reviewBadge : infoBadge) }}>{ISSUE_LABEL[issue.code]}</span>
           {issue.reason}
           {issue.severity === "review" && issue.pageIndices.length > 0 && issue.pageIndices.length <= 4 && (
             <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
@@ -169,6 +355,8 @@ const ISSUE_LABEL: Record<Issue["code"], string> = {
   face_before_first_cover: "표지 앞의 면",
 };
 
+const SOURCE_LABEL = { faces: "면 검사", omr: "OMR", roster: "명단" } as const;
+
 function Thumb({ src, caption }: { src: string; caption: string }) {
   return (
     <figure style={{ margin: 0, width: 96 }}>
@@ -188,7 +376,14 @@ function Stat({ label, value, warn }: { label: string; value: string | number; w
   );
 }
 
+const field: React.CSSProperties = { display: "grid", gap: 6 };
+const input: React.CSSProperties = { padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, font: "inherit" };
 const card: React.CSSProperties = { background: "white", border: "1px solid var(--border)", borderRadius: 8, padding: 16 };
+const notice: React.CSSProperties = { background: "#fff7e0", border: "1px solid #e0a000", borderRadius: 6, padding: "8px 12px" };
 const h2: React.CSSProperties = { fontSize: 18, margin: 0 };
+const cell: React.CSSProperties = { border: "1px solid #e3e3e3", padding: "2px 5px", textAlign: "right" };
 const badge: React.CSSProperties = { fontSize: 12, padding: "2px 8px", borderRadius: 999, fontWeight: 600, whiteSpace: "nowrap" };
+const okBadge: React.CSSProperties = { background: "#e6f4ea", color: "#1e7b34" };
+const reviewBadge: React.CSSProperties = { background: "#fde8e8", color: "#b00020" };
+const infoBadge: React.CSSProperties = { background: "#eef2fb", color: "#2357d9" };
 const primaryButton: React.CSSProperties = { padding: "10px 14px", background: "var(--accent)", color: "white", border: 0, borderRadius: 6, font: "inherit", cursor: "pointer" };

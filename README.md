@@ -11,7 +11,7 @@ and `DECISIONS.md` for the decisions made along the way.
 
 - [x] Step 1: sheet generator (cover page + page QR stamping)
 - [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
-- [ ] Step 3: OMR read + review screen
+- [x] Step 3: OMR read + review screen (thresholds still to be set from hand-filled scans)
 - [ ] Step 4: per-student PDFs
 - [ ] Step 5: Google sign-in + Drive upload
 - [ ] Step 6: email notification + KakaoTalk notice copy
@@ -33,6 +33,7 @@ npm run fake:packet -- test-data/fake_exam_3p.pdf test-data/fake_packet.pdf --du
 npm run check:qr -- test-data/fake_packet.pdf       # needs pdftoppm (poppler)
 npm run fake:scan                                   # writes test-data/fake_scan_{clean,anomalies}.pdf
 npm run sort:scan -- test-data/fake_scan_anomalies.pdf   # step 2 pipeline in Node
+npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill ratio, for setting thresholds
 ```
 
 ## Layout
@@ -43,6 +44,8 @@ npm run sort:scan -- test-data/fake_scan_anomalies.pdf   # step 2 pipeline in No
 - `lib/page-geometry.ts`: viewed top-left mm -> PDF points, including rotated pages.
 - `lib/generate-packet.ts`: builds the printable packet with pdf-lib.
 - `lib/bundle.ts`: step 2 core. QR texts -> per-student bundles + issues with reasons.
+- `lib/omr/`: alignment marks (Otsu + connected components), homography, bubble fill ratios, ID decision rules, unset thresholds.
+- `lib/roster.ts`, `lib/review.ts`: roster CSV, roster rules, per-bundle review items and the export gate.
 - `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.
 - `components/PacketGenerator.tsx`, `components/ScanSorter.tsx`: step 1 and 2 UI (`/`, `/sort`). All PDF work runs in the browser.
 

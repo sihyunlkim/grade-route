@@ -37,7 +37,11 @@ function rng(seed: number) {
   };
 }
 
-async function fillCover(packet: Uint8Array, student: { id: string; name: string }) {
+/** One pencil mark: column (0 = hundreds), digit, grey (0 = black .. 1 = white), size factor. */
+type Mark = [col: number, digit: number, grey?: number, size?: number];
+const marksFor = (id: string): Mark[] => [...id].map((d, col) => [col, Number(d)]);
+
+async function fillCover(packet: Uint8Array, student: { id: string; name: string }, marks: Mark[] = marksFor(student.id)) {
   const doc = await PDFDocument.load(packet);
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(FONT, { subset: false, features: { calt: false, locl: false } });
@@ -45,11 +49,11 @@ async function fillCover(packet: Uint8Array, student: { id: string; name: string
   const H = cover.getHeight();
   const nf = COVER.nameField;
   cover.drawText(student.name, { x: (nf.underline.x1Mm + 4) * MM_TO_PT, y: H - (nf.underline.yMm - 1.5) * MM_TO_PT, size: 15, font, color: rgb(0.15, 0.15, 0.2) });
-  [...student.id].forEach((digit, col) => {
-    const c = omrBubbleCenter(col, Number(digit));
-    const r = (COVER.omr.radiusMm - 0.4) * MM_TO_PT;
-    cover.drawEllipse({ x: c.xMm * MM_TO_PT, y: H - c.yMm * MM_TO_PT, xScale: r, yScale: r, color: rgb(0.18, 0.18, 0.2) });
-  });
+  for (const [col, digit, grey = 0.18, size = 1] of marks) {
+    const c = omrBubbleCenter(col, digit);
+    const r = (COVER.omr.radiusMm - 0.4) * size * MM_TO_PT;
+    cover.drawEllipse({ x: c.xMm * MM_TO_PT, y: H - c.yMm * MM_TO_PT, xScale: r, yScale: r, color: rgb(grey, grey, grey + 0.02) });
+  }
   return doc.save();
 }
 
@@ -60,7 +64,7 @@ function rasterise(pdf: Uint8Array): Uint8Array[] {
   return readdirSync(dir).filter((f) => f.endsWith(".png")).sort().map((f) => readFileSync(join(dir, f)));
 }
 
-type Face = { label: string; png: Uint8Array };
+type Face = { label: string; png: Uint8Array; upsideDown?: boolean };
 
 async function writeScan(file: string, faces: Face[], seed: number) {
   const rand = rng(seed);
@@ -71,7 +75,11 @@ async function writeScan(file: string, faces: Face[], seed: number) {
     const angle = (rand() - 0.5) * 1.6; // +-0.8 degrees of feeder skew
     const dx = (rand() - 0.5) * 8;
     const dy = (rand() - 0.5) * 8;
-    page.drawImage(img, { x: dx, y: dy, width: 595.28, height: 841.89, rotate: degrees(angle) });
+    if (f.upsideDown) {
+      page.drawImage(img, { x: 595.28 + dx, y: 841.89 + dy, width: 595.28, height: 841.89, rotate: degrees(180 + angle) });
+    } else {
+      page.drawImage(img, { x: dx, y: dy, width: 595.28, height: 841.89, rotate: degrees(angle) });
+    }
   }
   writeFileSync(file, await doc.save());
   console.log(`wrote ${file}: ${faces.length} faces\n  ${faces.map((f) => f.label).join(" ")}`);
@@ -107,3 +115,23 @@ for (const [i, faces] of students.entries()) {
   if (id === "102") anomalies.push(foreignFaces[2]);
 }
 await writeScan("test-data/fake_scan_anomalies.pdf", anomalies, 2);
+
+// OMR cases for step 3 (SPEC.md 8.2). The marks are drawn, not hand-made, so
+// these only exercise the pipeline; thresholds come from real hand-filled scans.
+const omrCases: { id: string; name: string; label: string; marks?: Mark[]; upsideDown?: boolean }[] = [
+  { id: "101", name: "김민준", label: "normal" },
+  { id: "102", name: "김민준", label: "light", marks: marksFor("102").map(([c, d]) => [c, d, 0.7]) },
+  { id: "103", name: "이서연", label: "double-tens", marks: [...marksFor("103"), [1, 3]] },
+  { id: "104", name: "박지호", label: "erased-ones", marks: [...marksFor("104"), [2, 7, 0.88, 0.9]] },
+  { id: "105", name: "최하윤", label: "blank-ones", marks: marksFor("105").slice(0, 2) },
+  { id: "106", name: "정도윤", label: "upside-down", upsideDown: true },
+  { id: "199", name: "가짜학생", label: "not-in-roster" },
+  { id: "101", name: "김민준", label: "duplicate-101" },
+];
+const omrFaces: Face[] = [];
+for (const c of omrCases) {
+  const pngs = rasterise(await fillCover(packet.pdf, c, c.marks));
+  const labels = ["cover", "blank", "f2", "f3", "f4", "blank"];
+  omrFaces.push(...pngs.map((png, j) => ({ label: `${c.id}/${c.label}:${labels[j]}`, png, upsideDown: c.upsideDown })));
+}
+await writeScan("test-data/fake_scan_omr_cases.pdf", omrFaces, 3);

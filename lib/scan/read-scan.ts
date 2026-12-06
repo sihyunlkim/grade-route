@@ -3,8 +3,15 @@
  * for its page QR. Nothing leaves the browser.
  */
 import type { ScannedFace } from "../bundle";
+import { applyHomography } from "../omr/homography";
+import { OmrResult, measureCover } from "../omr/measure";
+import { parseFacePayload } from "../qr-payload";
 import { findQr } from "./find-qr";
 import { inkRatio } from "./image";
+
+/** Part of the cover shown on the review screen: name line + OMR block (mm). */
+const REVIEW_CROP_MM = { x1: 15, y1: 24, x2: 115, y2: 152 };
+const REVIEW_CROP_WIDTH = 300;
 
 /** 150 dpi: a 14 mm page QR is ~83 px, about 4 px per module. */
 export const SCAN_DPI = 150;
@@ -13,6 +20,10 @@ const THUMB_WIDTH = 160;
 export interface ReadFace extends ScannedFace {
   thumbnail: string;
   where?: "corner" | "full page";
+  /** Only on covers (face 1). */
+  omr?: OmrResult;
+  /** Name + OMR area of a cover, turned upright, for the review screen. */
+  coverCrop?: string;
 }
 
 export interface ReadProgress {
@@ -50,8 +61,18 @@ export async function readScan(
       thumb.height = Math.round((THUMB_WIDTH * canvas.height) / canvas.width);
       thumbCtx.drawImage(canvas, 0, 0, thumb.width, thumb.height);
 
+      let omr: OmrResult | undefined;
+      let coverCrop: string | undefined;
+      const parsed = hit ? parseFacePayload(hit.text) : null;
+      if (hit && parsed?.ok && parsed.value.face === 1) {
+        omr = measureCover(img, hit.center);
+        if (omr.ok) coverCrop = cropCover(canvas, omr.homography, omr.orientation === "upside-down");
+      }
+
       faces.push({
         pageIndex: i,
+        omr,
+        coverCrop,
         qrText: hit?.text ?? null,
         where: hit?.where,
         inkRatio: hit ? undefined : inkRatio(img),
@@ -66,4 +87,28 @@ export async function readScan(
     await task.destroy();
   }
   return faces;
+}
+
+function cropCover(source: HTMLCanvasElement, h: number[], upsideDown: boolean): string {
+  const c = REVIEW_CROP_MM;
+  const corners = [
+    { x: c.x1, y: c.y1 },
+    { x: c.x2, y: c.y1 },
+    { x: c.x1, y: c.y2 },
+    { x: c.x2, y: c.y2 },
+  ].map((p) => applyHomography(h, p));
+  const x = Math.min(...corners.map((p) => p.x));
+  const y = Math.min(...corners.map((p) => p.y));
+  const w = Math.max(...corners.map((p) => p.x)) - x;
+  const hh = Math.max(...corners.map((p) => p.y)) - y;
+  const out = document.createElement("canvas");
+  out.width = REVIEW_CROP_WIDTH;
+  out.height = Math.round((REVIEW_CROP_WIDTH * hh) / w);
+  const ctx = out.getContext("2d")!;
+  if (upsideDown) {
+    ctx.translate(out.width, out.height);
+    ctx.rotate(Math.PI);
+  }
+  ctx.drawImage(source, x, y, w, hh, 0, 0, out.width, out.height);
+  return out.toDataURL("image/jpeg", 0.85);
 }
