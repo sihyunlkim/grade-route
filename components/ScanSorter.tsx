@@ -1,6 +1,10 @@
 "use client";
 
+import { zipSync } from "fflate";
 import { useMemo, useState } from "react";
+import { planExports } from "@/lib/export-plan";
+import { DEFAULT_QR_CORNER, QrCorner } from "@/lib/layout";
+import { buildStudentPdf } from "@/lib/student-pdf";
 import { GroupResult, Issue, groupFaces } from "@/lib/bundle";
 import { readColumns } from "@/lib/omr/decide";
 import { fillsCsv, summarizeFills } from "@/lib/omr/debug";
@@ -12,6 +16,9 @@ import type { ReadFace, ReadProgress } from "@/lib/scan/read-scan";
 
 interface Result {
   fileName: string;
+  scan: ArrayBuffer;
+  examName: string;
+  qrCorner: QrCorner;
   faces: ReadFace[];
   grouped: GroupResult;
   roster: Student[];
@@ -23,6 +30,8 @@ export default function ScanSorter() {
   const [file, setFile] = useState<File | null>(null);
   const [rosterFile, setRosterFile] = useState<File | null>(null);
   const [expectedCode, setExpectedCode] = useState("");
+  const [examName, setExamName] = useState("");
+  const [qrCorner, setQrCorner] = useState<QrCorner>(DEFAULT_QR_CORNER);
   const [progress, setProgress] = useState<ReadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -38,12 +47,14 @@ export default function ScanSorter() {
       setProgress({ done: 0, total: 0 });
       const { readScan } = await import("@/lib/scan/read-scan");
       const t0 = performance.now();
-      const faces = await readScan(await file.arrayBuffer(), setProgress);
+      const scan = await file.arrayBuffer();
+      // pdf.js may transfer (detach) the buffer it is given, so it gets a copy.
+      const faces = await readScan(scan.slice(0), setProgress);
       const grouped = groupFaces(faces, expectedCode.trim().toUpperCase() || undefined);
       const omrByPage = new Map<number, OmrResult>();
       for (const f of faces) if (f.omr) omrByPage.set(f.pageIndex, f.omr);
       const items = buildReview(grouped, omrByPage, rosterParse.students, OMR_THRESHOLDS);
-      setResult({ fileName: file.name, faces, grouped, roster: rosterParse.students, items, seconds: (performance.now() - t0) / 1000 });
+      setResult({ fileName: file.name, scan, examName: examName.trim(), qrCorner, faces, grouped, roster: rosterParse.students, items, seconds: (performance.now() - t0) / 1000 });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -61,6 +72,18 @@ export default function ScanSorter() {
         <label style={field}>
           <span style={{ fontWeight: 600 }}>명단 CSV</span>
           <input type="file" accept=".csv,text/csv" onChange={(e) => setRosterFile(e.target.files?.[0] ?? null)} />
+        </label>
+        <label style={field}>
+          <span style={{ fontWeight: 600 }}>시험 이름</span>
+          <input required value={examName} onChange={(e) => setExamName(e.target.value)} placeholder="파일 이름에 들어갑니다" style={input} />
+        </label>
+        <label style={field}>
+          <span style={{ fontWeight: 600 }}>양식의 QR 위치</span>
+          <select value={qrCorner} onChange={(e) => setQrCorner(e.target.value as QrCorner)} style={input}>
+            <option value="bottom-right">오른쪽 아래</option>
+            <option value="top-right">오른쪽 위</option>
+            <option value="bottom-left">왼쪽 아래</option>
+          </select>
         </label>
         <label style={field}>
           <span style={{ fontWeight: 600 }}>시험 코드 (선택)</span>
@@ -90,7 +113,8 @@ function Results({ result }: { result: Result }) {
   }, [resolved]);
   const missing = missingStudents(resolved.values(), roster);
   const unresolved = items.filter((it) => !resolved.get(it.bundle.index)).length;
-  const exportable = unresolved === 0 && conflicts.size === 0 && grouped.issues.length === 0;
+  const [outsideAck, setOutsideAck] = useState(false);
+  const exportable = unresolved === 0 && conflicts.size === 0 && (grouped.issues.length === 0 || outsideAck);
   const review = items.filter((it) => it.status === "needs_review").length;
 
   return (
@@ -117,7 +141,7 @@ function Results({ result }: { result: Result }) {
             : `내보내기 잠김: ${[
                 unresolved > 0 && `학생 미확정 ${unresolved}묶음`,
                 conflicts.size > 0 && `같은 학생이 여러 묶음에 배정 ${conflicts.size}건`,
-                grouped.issues.length > 0 && `묶음 밖 문제 ${grouped.issues.length}건`,
+                grouped.issues.length > 0 && !outsideAck && `묶음 밖 문제 ${grouped.issues.length}건 확인 안 함`,
               ]
                 .filter(Boolean)
                 .join(", ")}`}
@@ -135,6 +159,10 @@ function Results({ result }: { result: Result }) {
         <section style={{ ...card, borderColor: "#e0a000" }}>
           <h2 style={h2}>묶음 밖 문제</h2>
           <IssueList issues={grouped.issues} thumb={thumb} />
+          <label style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <input type="checkbox" checked={outsideAck} onChange={(e) => setOutsideAck(e.target.checked)} />
+            위 면들을 확인했습니다. 이 면들은 어느 학생 PDF에도 들어가지 않습니다.
+          </label>
         </section>
       )}
 
@@ -154,6 +182,8 @@ function Results({ result }: { result: Result }) {
         />
       ))}
 
+      <ExportPanel result={result} choices={choices} locked={!exportable} />
+
       <OmrDebug faces={faces} />
 
       {grouped.blankFaces.length > 0 && (
@@ -168,6 +198,97 @@ function Results({ result }: { result: Result }) {
         </section>
       )}
     </div>
+  );
+}
+
+interface Built {
+  fileName: string;
+  url: string;
+  bytes: Uint8Array;
+  label: string;
+  pages: number;
+  unknownOrientation: number[];
+}
+
+function ExportPanel({ result, choices, locked }: { result: Result; choices: Record<number, string>; locked: boolean }) {
+  const [includeCover, setIncludeCover] = useState(true);
+  const [built, setBuilt] = useState<Built[] | null>(null);
+  const [zipUrl, setZipUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const plan = planExports(result.items, choices, result.roster, result.faces, {
+    examName: result.examName,
+    includeCover,
+    qrCorner: result.qrCorner,
+  });
+
+  async function onBuild() {
+    if (!plan.ok) return;
+    setBusy(true);
+    try {
+      const out: Built[] = [];
+      for (const e of plan.exports) {
+        const bytes = await buildStudentPdf(result.scan, e.pages, e.fileName.replace(/\.pdf$/, ""));
+        out.push({
+          fileName: e.fileName,
+          url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })),
+          bytes,
+          label: `묶음 ${e.bundleIndex} → ${e.student.id} ${e.student.name}`,
+          pages: e.pages.length,
+          unknownOrientation: e.unknownOrientation,
+        });
+      }
+      const zip = zipSync(Object.fromEntries(out.map((b) => [b.fileName, b.bytes])), { level: 0 });
+      setZipUrl(URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" })));
+      setBuilt(out);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section style={{ ...card, borderColor: "var(--accent)" }}>
+      <h2 style={h2}>학생별 PDF 만들기</h2>
+      <p style={{ color: "var(--muted)", margin: "6px 0 12px" }}>
+        스캔 페이지를 다시 그리지 않고 그대로 복사합니다. 거꾸로 스캔된 면은 바로 세웁니다. 파일은 이 브라우저 안에서만 만들어집니다.
+      </p>
+      <label style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <input type="checkbox" checked={includeCover} onChange={(e) => { setIncludeCover(e.target.checked); setBuilt(null); }} />
+        표지 포함 (학부모가 아이의 이름과 번호를 직접 확인할 수 있음)
+      </label>
+      {locked || !plan.ok ? (
+        <div style={{ color: "#b00020" }}>
+          내보내기 잠김
+          {!plan.ok && (
+            <ul style={{ margin: "6px 0 0" }}>
+              {plan.reasons.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={onBuild} disabled={busy} style={primaryButton}>
+          {busy ? "만드는 중…" : `${plan.exports.length}명 PDF 만들기`}
+        </button>
+      )}
+      {built && !locked && (
+        <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
+          {zipUrl && (
+            <a href={zipUrl} download={`${result.examName}_학생별.zip`} style={{ fontWeight: 600 }}>
+              모두 받기 (zip, {built.length}개)
+            </a>
+          )}
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {built.map((b) => (
+              <li key={b.fileName}>
+                <a href={b.url} download={b.fileName}>{b.fileName}</a> · {b.label} · {b.pages}면
+                {b.unknownOrientation.length > 0 && (
+                  <span style={{ color: "#b06000" }}> · 방향을 알 수 없어 그대로 둔 면: {b.unknownOrientation.map((p) => `p.${p + 1}`).join(", ")}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 

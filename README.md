@@ -12,7 +12,7 @@ and `DECISIONS.md` for the decisions made along the way.
 - [x] Step 1: sheet generator (cover page + page QR stamping)
 - [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
 - [x] Step 3: OMR read + review screen (thresholds still to be set from hand-filled scans)
-- [ ] Step 4: per-student PDFs
+- [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
 - [ ] Step 5: Google sign-in + Drive upload
 - [ ] Step 6: email notification + KakaoTalk notice copy
 - [ ] Step 7: experiment and results
@@ -46,6 +46,7 @@ npm run omr:debug -- my_scan.pdf --csv=fills.csv          # every bubble's fill 
 - `lib/bundle.ts`: step 2 core. QR texts -> per-student bundles + issues with reasons.
 - `lib/omr/`: alignment marks (Otsu + connected components), homography, bubble fill ratios, ID decision rules, unset thresholds.
 - `lib/roster.ts`, `lib/review.ts`: roster CSV, roster rules, per-bundle review items and the export gate.
+- `lib/export-plan.ts`, `lib/student-pdf.ts`: export gate + what goes in each student's PDF; builds it with pdf-lib.
 - `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.
 - `components/PacketGenerator.tsx`, `components/ScanSorter.tsx`: step 1 and 2 UI (`/`, `/sort`). All PDF work runs in the browser.
 

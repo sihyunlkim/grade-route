@@ -20,6 +20,10 @@ const THUMB_WIDTH = 160;
 export interface ReadFace extends ScannedFace {
   thumbnail: string;
   where?: "corner" | "full page";
+  /** QR centre and rendered size in pixels, to tell upside-down faces. */
+  qrCenter?: { x: number; y: number };
+  width: number;
+  height: number;
   /** Only on covers (face 1). */
   omr?: OmrResult;
   /** Name + OMR area of a cover, turned upright, for the review screen. */
@@ -71,6 +75,9 @@ export async function readScan(
 
       faces.push({
         pageIndex: i,
+        qrCenter: hit?.center,
+        width: canvas.width,
+        height: canvas.height,
         omr,
         coverCrop,
         qrText: hit?.text ?? null,
