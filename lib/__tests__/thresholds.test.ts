@@ -30,7 +30,6 @@ describe("OMR thresholds on measured hand-filled covers", () => {
       ["p.17", "345"],
     ]);
   });
-  });
 
   it("read the second batch (erasures, light marks) without review", () => {
     const covers = load("test-data/fake_omr_fills_2026-12-06_b.csv");
