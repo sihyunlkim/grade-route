@@ -1,0 +1,22 @@
+import jsQR from "jsqr";
+import { RgbaImage, cornerRegions, crop } from "./image";
+
+export interface QrHit {
+  text: string;
+  /** Which search pass found it, for the debug column on the results screen. */
+  where: "corner" | "full page";
+}
+
+/**
+ * Looks for a QR in the corners first (small images, fast), then on the whole
+ * face. Returns null when there is none, which the sorter treats as a blank face.
+ */
+export function findQr(img: RgbaImage): QrHit | null {
+  for (const region of cornerRegions(img.width, img.height)) {
+    const c = crop(img, region);
+    const hit = jsQR(c.data, c.width, c.height, { inversionAttempts: "dontInvert" });
+    if (hit) return { text: hit.data, where: "corner" };
+  }
+  const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+  return hit ? { text: hit.data, where: "full page" } : null;
+}

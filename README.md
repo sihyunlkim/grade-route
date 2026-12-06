@@ -10,7 +10,7 @@ and `DECISIONS.md` for the decisions made along the way.
 ## Status
 
 - [x] Step 1: sheet generator (cover page + page QR stamping)
-- [ ] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
+- [x] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
 - [ ] Step 3: OMR read + review screen
 - [ ] Step 4: per-student PDFs
 - [ ] Step 5: Google sign-in + Drive upload
@@ -31,6 +31,8 @@ Fake test data and quick checks without the UI:
 npm run fake:exam                                   # writes test-data/fake_exam_*.pdf
 npm run fake:packet -- test-data/fake_exam_3p.pdf test-data/fake_packet.pdf --duplex
 npm run check:qr -- test-data/fake_packet.pdf       # needs pdftoppm (poppler)
+npm run fake:scan                                   # writes test-data/fake_scan_{clean,anomalies}.pdf
+npm run sort:scan -- test-data/fake_scan_anomalies.pdf   # step 2 pipeline in Node
 ```
 
 ## Layout
@@ -40,6 +42,8 @@ npm run check:qr -- test-data/fake_packet.pdf       # needs pdftoppm (poppler)
 - `lib/face-plan.ts`: which faces go in the packet (cover, pages, duplex blanks).
 - `lib/page-geometry.ts`: viewed top-left mm -> PDF points, including rotated pages.
 - `lib/generate-packet.ts`: builds the printable packet with pdf-lib.
-- `components/PacketGenerator.tsx`: step 1 UI. All PDF work runs in the browser.
+- `lib/bundle.ts`: step 2 core. QR texts -> per-student bundles + issues with reasons.
+- `lib/scan/`: pixel helpers, QR search (corners first, then full face), pdf.js reader.
+- `components/PacketGenerator.tsx`, `components/ScanSorter.tsx`: step 1 and 2 UI (`/`, `/sort`). All PDF work runs in the browser.
 
 Font: Noto Sans KR (SIL OFL 1.1), subset, see `public/fonts/README.md`.
