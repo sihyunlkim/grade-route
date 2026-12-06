@@ -14,7 +14,9 @@
     "check:qr": "tsx scripts/decode-qr.mts",
     "fake:scan": "tsx scripts/make-fake-scan.mts",
     "sort:scan": "tsx scripts/sort-scan.mts",
-    "omr:debug": "tsx scripts/omr-debug.mts"
+    "omr:debug": "tsx scripts/omr-debug.mts",
+    "experiment:make": "tsx scripts/make-experiment.mts",
+    "experiment": "tsx scripts/run-experiment.mts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

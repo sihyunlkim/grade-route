@@ -44,3 +44,4 @@ next-env.d.ts
 
 # generated packets (regenerate with npm run fake:packet)
 test-data/fake_packet*.pdf
+test-data/fake_experiment_scan_sim.pdf

@@ -1,0 +1,525 @@
+{
+  "examCode": "EXPRM",
+  "totalFaces": 4,
+  "roster": [
+    {
+      "id": "101",
+      "name": "가짜하늘",
+      "mark": "normal"
+    },
+    {
+      "id": "102",
+      "name": "가짜바다",
+      "mark": "light"
+    },
+    {
+      "id": "103",
+      "name": "가짜노을",
+      "mark": "double"
+    },
+    {
+      "id": "104",
+      "name": "가짜구름",
+      "mark": "erased"
+    },
+    {
+      "id": "105",
+      "name": "가짜새봄",
+      "mark": "normal"
+    },
+    {
+      "id": "106",
+      "name": "가짜여름",
+      "mark": "normal"
+    },
+    {
+      "id": "107",
+      "name": "가짜가을",
+      "mark": "normal"
+    },
+    {
+      "id": "108",
+      "name": "가짜겨울",
+      "mark": "normal"
+    },
+    {
+      "id": "109",
+      "name": "가짜별빛",
+      "mark": "normal"
+    },
+    {
+      "id": "110",
+      "name": "김민준",
+      "mark": "normal"
+    },
+    {
+      "id": "111",
+      "name": "김민준",
+      "mark": "normal"
+    },
+    {
+      "id": "112",
+      "name": "이서연",
+      "mark": "normal"
+    },
+    {
+      "id": "113",
+      "name": "이서연",
+      "mark": "normal"
+    },
+    {
+      "id": "114",
+      "name": "가짜달빛",
+      "mark": "normal"
+    },
+    {
+      "id": "115",
+      "name": "가짜이슬",
+      "mark": "normal"
+    },
+    {
+      "id": "116",
+      "name": "가짜숲길",
+      "mark": "normal"
+    },
+    {
+      "id": "117",
+      "name": "가짜들꽃",
+      "mark": "normal"
+    },
+    {
+      "id": "118",
+      "name": "가짜햇살",
+      "mark": "normal"
+    },
+    {
+      "id": "119",
+      "name": "가짜시내",
+      "mark": "normal"
+    },
+    {
+      "id": "120",
+      "name": "가짜단비",
+      "mark": "normal"
+    }
+  ],
+  "stack": [
+    {
+      "kind": "cover",
+      "student": "101"
+    },
+    {
+      "kind": "face",
+      "student": "101",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "101",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "101",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "102"
+    },
+    {
+      "kind": "face",
+      "student": "102",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "102",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "102",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "103"
+    },
+    {
+      "kind": "face",
+      "student": "103",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "103",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "103",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "104"
+    },
+    {
+      "kind": "face",
+      "student": "104",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "104",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "104",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "105"
+    },
+    {
+      "kind": "face",
+      "student": "105",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "105",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "106"
+    },
+    {
+      "kind": "face",
+      "student": "106",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "106",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "106",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "106",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "107"
+    },
+    {
+      "kind": "face",
+      "student": "107",
+      "face": 4
+    },
+    {
+      "kind": "face",
+      "student": "107",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "107",
+      "face": 3
+    },
+    {
+      "kind": "cover",
+      "student": "108"
+    },
+    {
+      "kind": "face",
+      "student": "108",
+      "face": 2
+    },
+    {
+      "kind": "foreign",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "108",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "108",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "109"
+    },
+    {
+      "kind": "face",
+      "student": "109",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "109",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "109",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "110"
+    },
+    {
+      "kind": "face",
+      "student": "110",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "110",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "110",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "111"
+    },
+    {
+      "kind": "face",
+      "student": "111",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "111",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "111",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "112"
+    },
+    {
+      "kind": "face",
+      "student": "112",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "112",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "112",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "113"
+    },
+    {
+      "kind": "face",
+      "student": "113",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "113",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "113",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "114"
+    },
+    {
+      "kind": "face",
+      "student": "114",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "114",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "114",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "115"
+    },
+    {
+      "kind": "face",
+      "student": "115",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "115",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "115",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "116"
+    },
+    {
+      "kind": "face",
+      "student": "116",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "116",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "116",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "117"
+    },
+    {
+      "kind": "face",
+      "student": "117",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "117",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "117",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "118"
+    },
+    {
+      "kind": "face",
+      "student": "118",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "118",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "118",
+      "face": 4
+    },
+    {
+      "kind": "cover",
+      "student": "119"
+    },
+    {
+      "kind": "face",
+      "student": "119",
+      "face": 2
+    },
+    {
+      "kind": "face",
+      "student": "119",
+      "face": 3
+    },
+    {
+      "kind": "face",
+      "student": "119",
+      "face": 4
+    }
+  ],
+  "anomalies": [
+    {
+      "kind": "light",
+      "student": "102",
+      "label": "일의 자리를 아주 연하게 칠함"
+    },
+    {
+      "kind": "double",
+      "student": "103",
+      "label": "십의 자리에 맞는 칸과 다른 칸 두 개를 칠함"
+    },
+    {
+      "kind": "erased",
+      "student": "104",
+      "label": "일의 자리에 틀린 칸을 칠했다가 지우고 맞는 칸을 칠함"
+    },
+    {
+      "kind": "missing_face",
+      "student": "105",
+      "label": "3면을 빼고 스캔"
+    },
+    {
+      "kind": "duplicate_face",
+      "student": "106",
+      "label": "2면을 두 번 스캔"
+    },
+    {
+      "kind": "reordered",
+      "student": "107",
+      "label": "면 순서를 4, 2, 3으로 섞음"
+    },
+    {
+      "kind": "foreign",
+      "student": "108",
+      "label": "2면 뒤에 다른 시험지 한 장"
+    },
+    {
+      "kind": "twin",
+      "student": "111",
+      "label": "110과 이름이 같음 (김민준)"
+    },
+    {
+      "kind": "twin",
+      "student": "113",
+      "label": "112와 이름이 같음 (이서연)"
+    },
+    {
+      "kind": "absent",
+      "student": "120",
+      "label": "답안지 전체가 스캔에 없음"
+    }
+  ]
+}
