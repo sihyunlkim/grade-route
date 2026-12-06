@@ -1,0 +1,45 @@
+# GradeRoute
+
+Sort batch-scanned graded test sheets by student (page QR + OMR student ID on a cover page),
+catch missing students and missing faces, and deliver each student's PDF to their own
+Google Drive folder with a parent email notification.
+
+Portfolio side project. **Only fake test data is used.** See `SPEC.md` for the full design
+and `DECISIONS.md` for the decisions made along the way.
+
+## Status
+
+- [x] Step 1: sheet generator (cover page + page QR stamping)
+- [ ] Step 2: scanned PDF -> QR read -> group by student -> missing-face check
+- [ ] Step 3: OMR read + review screen
+- [ ] Step 4: per-student PDFs
+- [ ] Step 5: Google sign-in + Drive upload
+- [ ] Step 6: email notification + KakaoTalk notice copy
+- [ ] Step 7: experiment and results
+
+## Develop
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm test             # unit tests (lib/)
+```
+
+Fake test data and quick checks without the UI:
+
+```bash
+npm run fake:exam                                   # writes test-data/fake_exam_*.pdf
+npm run fake:packet -- test-data/fake_exam_3p.pdf test-data/fake_packet.pdf --duplex
+npm run check:qr -- test-data/fake_packet.pdf       # needs pdftoppm (poppler)
+```
+
+## Layout
+
+- `lib/layout.ts`: every sheet coordinate (SPEC.md section 4). Generator and recognizer share it.
+- `lib/qr-payload.ts`: `GS|<exam code>|<face>|<total>` encode/parse.
+- `lib/face-plan.ts`: which faces go in the packet (cover, pages, duplex blanks).
+- `lib/page-geometry.ts`: viewed top-left mm -> PDF points, including rotated pages.
+- `lib/generate-packet.ts`: builds the printable packet with pdf-lib.
+- `components/PacketGenerator.tsx`: step 1 UI. All PDF work runs in the browser.
+
+Font: Noto Sans KR (SIL OFL 1.1), subset, see `public/fonts/README.md`.
