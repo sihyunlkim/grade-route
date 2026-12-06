@@ -26,10 +26,16 @@ export interface DriveFile {
 }
 
 export class DriveClient {
+  private fetchImpl: Fetch;
+
   constructor(
     private token: string,
-    private fetchImpl: Fetch = fetch,
-  ) {}
+    fetchImpl?: Fetch,
+  ) {
+    // Calling window.fetch as a method of another object throws "Illegal
+    // invocation" in browsers, so the default goes through a plain call.
+    this.fetchImpl = fetchImpl ?? ((input, init) => fetch(input, init));
+  }
 
   private async call<T>(url: string, init: RequestInit = {}): Promise<T> {
     const res = await this.fetchImpl(url, {

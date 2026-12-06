@@ -70,6 +70,21 @@ describe("Drive client", () => {
     await expect(drive.shareWithLink("id1")).rejects.toBeInstanceOf(DriveError);
   });
 
+  it("calls the default fetch without binding it to the client (browser 'Illegal invocation')", async () => {
+    const original = globalThis.fetch;
+    let seenThis: unknown = "unset";
+    globalThis.fetch = function (this: unknown) {
+      seenThis = this;
+      return Promise.resolve(new Response(JSON.stringify({ files: [] })));
+    } as typeof fetch;
+    try {
+      await new DriveClient("T").findByName("x", "root", true);
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(seenThis === undefined || seenThis === globalThis).toBe(true);
+  });
+
   it("escapes quotes in queries", () => {
     expect(escapeQuery("O'Brien\\x")).toBe("O\\'Brien\\\\x");
   });
