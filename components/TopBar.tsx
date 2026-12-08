@@ -11,6 +11,7 @@ const NAV = [
   { href: "/", label: "시험지 준비" },
   { href: "/sort", label: "스캔 분류" },
   { href: "/students", label: "학생 명단" },
+  { href: "/split", label: "장수대로 나누기" },
 ];
 
 export function TopBar() {

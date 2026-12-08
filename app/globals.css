@@ -116,6 +116,7 @@ select {
   align-items: center;
   min-height: 44px;
   padding: 0 15px;
+  white-space: nowrap;
   color: var(--muted);
   text-decoration: none;
   border-bottom: 1px solid transparent;
@@ -744,6 +745,7 @@ select {
     order: 3;
     flex-basis: 100%;
     overflow-x: auto;
+    gap: 0;
   }
 
   .page {

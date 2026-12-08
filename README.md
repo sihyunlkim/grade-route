@@ -22,6 +22,7 @@ mixed together are then caught exactly. Leave it empty for the original one-shar
 - [x] Step 4: per-student PDFs (copied from the scan, upside-down faces turned upright, zip download)
 - [x] Step 5: Google sign-in + Drive upload (tested with a real account) + sharing with the parent's account, link fallback
 - [x] Step 6: parent email via Gmail API (gmail.send) after sharing + KakaoTalk notice copy button
+- [x] Extra: `/split` cuts scans or photos with no QR/OMR into N-page PDFs (order only, visual check)
 - [ ] Step 7: experiment and results (materials and scoring ready: `npm run experiment:make`, `npm run experiment -- <scan.pdf>`; waiting for the hand-filled scan)
 
 ## Develop
